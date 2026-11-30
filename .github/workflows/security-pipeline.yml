@@ -98,3 +98,20 @@ jobs:
 
       - name: Scan source code
         run: semgrep scan --config p/default --severity ERROR --metrics=off .
+
+  backend-tests:
+    name: Backend Unit Tests
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Run backend unit tests
+        run: python -m unittest discover -s backend -p "test_*.py" -v
+
