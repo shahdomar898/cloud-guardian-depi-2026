@@ -2,7 +2,7 @@ terraform {
   required_version = ">= 1.10"
 
   backend "s3" {
-    bucket       = "cloud-guardian-depi-2026"
+    bucket = "cloud-guardian-depi-2026"
 
     key          = "project/terraform.tfstate"
     region       = "us-east-1"

@@ -4,7 +4,7 @@
 # ==========================================
 
 locals {
-  compute_name = "${var.project_name}-${var.environment}"
+  compute_name   = "${var.project_name}-${var.environment}"
   container_name = "${local.compute_name}-app"
 }
 
@@ -160,11 +160,11 @@ data "aws_region" "current" {}
 
 # ECS service runs tasks in private subnets. Tasks do not receive public IPs.
 resource "aws_ecs_service" "app" {
-  name            = "${local.compute_name}-service"
-  cluster         = aws_ecs_cluster.app.id
-  task_definition = aws_ecs_task_definition.app.arn
-  desired_count   = var.desired_count
-  launch_type     = "FARGATE"
+  name             = "${local.compute_name}-service"
+  cluster          = aws_ecs_cluster.app.id
+  task_definition  = aws_ecs_task_definition.app.arn
+  desired_count    = var.desired_count
+  launch_type      = "FARGATE"
   platform_version = "LATEST"
 
   deployment_minimum_healthy_percent = 100

@@ -3,3 +3,21 @@
 *.tfstate.*
 *.tfplan
 crash.log
+
+# Environment files and secrets
+.env
+.env.*
+!.env.example
+.aws/
+credentials
+*.pem
+*.key
+*.p12
+*.pfx
+
+# Terraform local and backup files
+.terraform.lock.hcl.backup
+*.tfstate.backup
+crash.*
+terraform.rc
+.terraformrc
