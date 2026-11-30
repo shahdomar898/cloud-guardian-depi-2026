@@ -21,3 +21,12 @@ credentials
 crash.*
 terraform.rc
 .terraformrc
+# Python
+__pycache__/
+*.py[cod]
+*.pyo
+
+# Python test and environment files
+.pytest_cache/
+.venv/
+venv/
