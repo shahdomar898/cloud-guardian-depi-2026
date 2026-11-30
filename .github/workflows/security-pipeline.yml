@@ -97,4 +97,4 @@ jobs:
           pip install semgrep
 
       - name: Scan source code
-        run: semgrep scan --config auto --severity ERROR --metrics=off .
+        run: semgrep scan --config p/default --severity ERROR --metrics=off .
