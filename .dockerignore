@@ -1,0 +1,22 @@
+.git
+.github
+.venv
+venv
+__pycache__
+*.py[cod]
+.pytest_cache
+.env
+.env.*
+*.zip
+*.log
+terraform.tfstate
+terraform.tfstate.*
+.terraform
+tests
+
+# Development and security scan files
+requirements-dev.txt
+Dockerfile.slim-test
+.trivyignore.yaml
+trivy-report*.json
+trivy-image-report.json

@@ -1,0 +1,15 @@
+vulnerabilities:
+  - id: CVE-2025-47273
+    purls:
+      - "pkg:pypi/setuptools@70.3.0"
+    statement: "Not affected: pip vendors only pkg_resources, not the vulnerable package_index.py code."
+
+  - id: CVE-2026-59890
+    purls:
+      - "pkg:pypi/setuptools@70.3.0"
+    statement: "Not affected: pip vendors only pkg_resources, not the vulnerable sdist MANIFEST handling code."
+
+  - id: GHSA-xmj3-9gf7-h52w
+    purls:
+      - "pkg:pypi/setuptools@70.3.0"
+    statement: "Not affected: pip does not vendor the vulnerable wheel.py code."

@@ -30,3 +30,6 @@ __pycache__/
 .pytest_cache/
 .venv/
 venv/
+# Generated Trivy reports
+trivy-report*.json
+trivy-image-report.json
