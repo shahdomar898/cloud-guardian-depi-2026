@@ -1,8 +1,7 @@
-
 import json
 import unittest
 
-from backend.handler import handler
+from backend.handler import handler, _get_user_roles
 
 
 def make_event(path, claims=None, method="GET"):
@@ -47,6 +46,30 @@ class HandlerTests(unittest.TestCase):
 
         self.assertEqual(response["statusCode"], 200)
         self.assertEqual(response_body(response)["roles"], ["viewer"])
+
+    def test_secure_accepts_api_gateway_bracketed_viewer(self):
+        claims = {
+            "sub": "user-123",
+            "cognito:groups": "[viewer]",
+        }
+        response = handler(make_event("/secure", claims), None)
+
+        self.assertEqual(response["statusCode"], 200)
+        self.assertEqual(response_body(response)["roles"], ["viewer"])
+
+    def test_multiple_bracketed_roles_are_parsed(self):
+        roles = _get_user_roles({
+            "cognito:groups": "[analyst, admin]",
+        })
+
+        self.assertEqual(roles, {"analyst", "admin"})
+
+    def test_malformed_groups_fail_closed(self):
+        roles = _get_user_roles({
+            "cognito:groups": "viewer",
+        })
+
+        self.assertEqual(roles, set())
 
     def test_secure_rejects_user_without_group(self):
         claims = {"sub": "user-123"}

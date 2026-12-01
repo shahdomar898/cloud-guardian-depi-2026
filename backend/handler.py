@@ -30,7 +30,6 @@ def _response(status_code, body):
 
 
 def _get_claims(event):
-    """Read claims added by the API Gateway JWT authorizer."""
     request_context = event.get("requestContext") or {}
     authorizer = request_context.get("authorizer") or {}
     jwt = authorizer.get("jwt") or {}
@@ -42,7 +41,8 @@ def _get_claims(event):
 def _get_user_roles(claims):
     """
     Read roles only from the signed Cognito JWT cognito:groups claim.
-    Missing or malformed groups grant no permissions.
+    Supports JSON arrays and API Gateway's bracketed string format.
+    Unknown or malformed groups grant no permissions.
     """
     raw_groups = claims.get("cognito:groups")
 
@@ -50,7 +50,18 @@ def _get_user_roles(claims):
         try:
             raw_groups = json.loads(raw_groups)
         except (json.JSONDecodeError, TypeError):
-            raw_groups = []
+            # HTTP API may represent Cognito groups as [viewer]
+            value = raw_groups.strip()
+
+            if value.startswith("[") and value.endswith("]"):
+                content = value[1:-1].strip()
+                raw_groups = [
+                    item.strip().strip("'\"")
+                    for item in content.split(",")
+                    if item.strip()
+                ]
+            else:
+                raw_groups = []
 
     if not isinstance(raw_groups, list):
         return set()
@@ -78,19 +89,16 @@ def handler(event, context):
     event = event if isinstance(event, dict) else {}
 
     path = (event.get("rawPath") or "/").rstrip("/") or "/"
-    method = (
-        (event.get("requestContext") or {})
-        .get("http", {})
-        .get("method", "GET")
-        .upper()
-    )
+
+    request_context = event.get("requestContext") or {}
+    http = request_context.get("http") or {}
+    method = http.get("method", "GET").upper()
 
     request_id = (
-        (event.get("requestContext") or {}).get("requestId")
+        request_context.get("requestId")
         or getattr(context, "aws_request_id", "unknown")
     )
 
-    # Public health endpoint.
     if method == "GET" and path == "/health":
         return _response(
             200,
@@ -101,24 +109,20 @@ def handler(event, context):
             },
         )
 
-    # Reject unknown paths before authorization checks.
     if path not in ROLE_PERMISSIONS:
         return _response(404, {"error": "not_found"})
 
-    # Only the API Gateway JWT authorizer can establish these claims.
     claims = _get_claims(event)
     subject = claims.get("sub")
 
     if not isinstance(subject, str) or not subject.strip():
         logger.warning(
-            json.dumps(
-                {
-                    "event": "authorization_denied",
-                    "reason": "missing_authenticated_subject",
-                    "request_id": request_id,
-                    "path": path,
-                }
-            )
+            json.dumps({
+                "event": "authorization_denied",
+                "reason": "missing_authenticated_subject",
+                "request_id": request_id,
+                "path": path,
+            })
         )
         return _response(401, {"error": "unauthorized"})
 
@@ -129,26 +133,22 @@ def handler(event, context):
 
     if not _is_authorized(path, roles):
         logger.warning(
-            json.dumps(
-                {
-                    "event": "authorization_denied",
-                    "reason": "insufficient_role",
-                    "request_id": request_id,
-                    "path": path,
-                }
-            )
+            json.dumps({
+                "event": "authorization_denied",
+                "reason": "insufficient_role",
+                "request_id": request_id,
+                "path": path,
+            })
         )
         return _response(403, {"error": "forbidden"})
 
     logger.info(
-        json.dumps(
-            {
-                "event": "authorization_success",
-                "request_id": request_id,
-                "path": path,
-                "roles": sorted(roles),
-            }
-        )
+        json.dumps({
+            "event": "authorization_success",
+            "request_id": request_id,
+            "path": path,
+            "roles": sorted(roles),
+        })
     )
 
     if path == "/secure":
@@ -162,15 +162,9 @@ def handler(event, context):
         )
 
     if path == "/analytics":
-        return _response(
-            200,
-            {"message": "Analytics access granted"},
-        )
+        return _response(200, {"message": "Analytics access granted"})
 
     if path == "/admin":
-        return _response(
-            200,
-            {"message": "Admin access granted"},
-        )
+        return _response(200, {"message": "Admin access granted"})
 
     return _response(404, {"error": "not_found"})
