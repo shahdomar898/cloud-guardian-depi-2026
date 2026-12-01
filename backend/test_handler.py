@@ -1,3 +1,4 @@
+
 import json
 import unittest
 
@@ -63,13 +64,10 @@ class HandlerTests(unittest.TestCase):
         self.assertEqual(response["statusCode"], 403)
 
     def test_analytics_rejects_viewer(self):
-    claims = {
-        "sub": "user-123",
-        "cognito:groups": '["viewer"]',
-    }
-    response = handler(make_event("/analytics", claims), None)
-
-    self.assertEqual(response["statusCode"], 403)
+        claims = {
+            "sub": "user-123",
+            "cognito:groups": '["viewer"]',
+        }
         response = handler(make_event("/analytics", claims), None)
 
         self.assertEqual(response["statusCode"], 403)
@@ -102,13 +100,19 @@ class HandlerTests(unittest.TestCase):
         self.assertEqual(response["statusCode"], 200)
 
     def test_unknown_path_returns_not_found(self):
-        claims = {"sub": "user-123"}
+        claims = {
+            "sub": "user-123",
+            "cognito:groups": '["viewer"]',
+        }
         response = handler(make_event("/unknown", claims), None)
 
         self.assertEqual(response["statusCode"], 404)
 
     def test_non_get_method_is_rejected_for_protected_route(self):
-        claims = {"sub": "user-123"}
+        claims = {
+            "sub": "user-123",
+            "cognito:groups": '["viewer"]',
+        }
         response = handler(
             make_event("/secure", claims, method="POST"),
             None,
@@ -119,8 +123,14 @@ class HandlerTests(unittest.TestCase):
     def test_security_headers_are_present(self):
         response = handler(make_event("/health"), None)
 
-        self.assertEqual(response["headers"]["cache-control"], "no-store")
-        self.assertEqual(response["headers"]["x-content-type-options"], "nosniff")
+        self.assertEqual(
+            response["headers"]["cache-control"],
+            "no-store",
+        )
+        self.assertEqual(
+            response["headers"]["x-content-type-options"],
+            "nosniff",
+        )
 
 
 if __name__ == "__main__":
