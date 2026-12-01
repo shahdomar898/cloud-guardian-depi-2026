@@ -1,54 +1,46 @@
-# Week 2 - API, Identity & Serverless Security
+# Cloud Guardian Backend
 
-## Current Architecture
+## Overview
 
-- Amazon API Gateway HTTP API
-- Amazon Cognito User Pool
-- JWT Authorizer
-- AWS Lambda Python 3.12
-- CloudWatch Logs
+The backend contains the AWS Lambda request handler for the
+Cloud Guardian secure serverless API.
 
-## Authentication
+- Runtime: Python 3.12
+- Handler: `handler.handler`
+- Main source: `handler.py`
+- Unit tests: `test_handler.py`
 
-API Gateway validates JWT tokens using the configured Cognito issuer
-and audience before forwarding protected requests to Lambda.
+## API Routes
 
-The `/health` endpoint is public.
-The `/secure` endpoint requires a valid JWT.
+| Method | Route | Access |
+|---|---|---|
+| GET | /health | Public |
+| GET | /secure | Authenticated |
+| GET | /analytics | Analyst or Admin |
+| GET | /admin | Admin |
 
-## Role-Based Access Control
+Authentication is handled by the API Gateway JWT Authorizer.
+Application role authorization is enforced by the Lambda handler.
 
-Roles are read from the signed Cognito JWT `cognito:groups` claim.
+## Run Unit Tests
 
-| Role | Access |
-|---|---|
-| viewer | `/secure` |
-| analyst | `/secure`, `/analytics` |
-| admin | `/secure`, `/analytics`, `/admin` |
-
-The Lambda function does not trust roles supplied in request headers
-or request bodies.
-
-The `/analytics` and `/admin` paths require matching API Gateway
-routes before they can be used in AWS.
-
-## Logging
-
-- Log authorization outcomes.
-- Include request IDs for investigation.
-- Never log JWTs, passwords, or authorization headers.
-- Return generic authorization errors.
-
-## Security Headers
-
-- Cache-Control: no-store
-- X-Content-Type-Options: nosniff
-- Referrer-Policy: no-referrer
-- Content-Security-Policy: default-src 'none'; frame-ancestors 'none'
-
-## Testing
-
-Run from the repository root:
+From the repository root:
 
 ```bash
 python -m unittest discover -s backend -p "test_*.py" -v
+```
+
+## Local Invocation Example
+
+To test the handler directly with a simulated API Gateway v2 HTTP event:
+
+```bash
+python -c '
+import handler
+event = {
+    "rawPath": "/health",
+    "requestContext": {"http": {"method": "GET"}}
+}
+print(handler.handler(event, None))
+'
+```
