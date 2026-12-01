@@ -42,7 +42,7 @@ def _get_claims(event):
 def _get_user_roles(claims):
     """
     Read roles only from the signed Cognito JWT cognito:groups claim.
-    Missing or malformed groups result in the least-privileged viewer role.
+    Missing or malformed groups grant no permissions.
     """
     raw_groups = claims.get("cognito:groups")
 
@@ -53,19 +53,16 @@ def _get_user_roles(claims):
             raw_groups = []
 
     if not isinstance(raw_groups, list):
-        raw_groups = []
+        return set()
 
     allowed_roles = {"viewer", "analyst", "admin"}
-    roles = {
-        str(group).strip().lower()
+
+    return {
+        group.strip().lower()
         for group in raw_groups
-        if isinstance(group, str) and str(group).strip().lower() in allowed_roles
+        if isinstance(group, str)
+        and group.strip().lower() in allowed_roles
     }
-
-    if not roles:
-        roles.add("viewer")
-
-    return roles
 
 
 def _is_authorized(path, roles):

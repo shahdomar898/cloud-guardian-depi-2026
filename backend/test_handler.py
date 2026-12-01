@@ -1,6 +1,5 @@
 import json
 import unittest
-from unittest.mock import patch
 
 from backend.handler import handler
 
@@ -39,14 +38,38 @@ class HandlerTests(unittest.TestCase):
         self.assertEqual(response_body(response)["error"], "unauthorized")
 
     def test_secure_accepts_authenticated_viewer(self):
-        claims = {"sub": "user-123"}
+        claims = {
+            "sub": "user-123",
+            "cognito:groups": '["viewer"]',
+        }
         response = handler(make_event("/secure", claims), None)
 
         self.assertEqual(response["statusCode"], 200)
         self.assertEqual(response_body(response)["roles"], ["viewer"])
 
-    def test_analytics_rejects_viewer(self):
+    def test_secure_rejects_user_without_group(self):
         claims = {"sub": "user-123"}
+        response = handler(make_event("/secure", claims), None)
+
+        self.assertEqual(response["statusCode"], 403)
+
+    def test_secure_rejects_unknown_group(self):
+        claims = {
+            "sub": "user-123",
+            "cognito:groups": '["unknown-role"]',
+        }
+        response = handler(make_event("/secure", claims), None)
+
+        self.assertEqual(response["statusCode"], 403)
+
+    def test_analytics_rejects_viewer(self):
+    claims = {
+        "sub": "user-123",
+        "cognito:groups": '["viewer"]',
+    }
+    response = handler(make_event("/analytics", claims), None)
+
+    self.assertEqual(response["statusCode"], 403)
         response = handler(make_event("/analytics", claims), None)
 
         self.assertEqual(response["statusCode"], 403)

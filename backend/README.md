@@ -48,8 +48,7 @@ routes before they can be used in AWS.
 
 ## Testing
 
-Run:
+Run from the repository root:
 
 ```bash
-python -m unittest discover -s tests -v
-```
+python -m unittest discover -s backend -p "test_*.py" -v
