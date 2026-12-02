@@ -184,6 +184,7 @@ jobs:
         uses: hashicorp/setup-terraform@v3
         with:
           terraform_version: "1.10.5"
+          terraform_wrapper: false
 
       - name: Terraform Init
         run: terraform init -input=false
@@ -194,9 +195,12 @@ jobs:
       - name: Export ECR repository URL
         id: repository
         run: |
-          repository_url="$(terraform output -raw ecr_repository_url)"
-          test -n "$repository_url"
-          echo "repository_url=$repository_url" >> "$GITHUB_OUTPUT"
+          repository_url="$(terraform output -raw ecr_repository_url | tr -d '[:space:]')"
+          if [[ ! "$repository_url" =~ ^[0-9]{12}\.dkr\.ecr\.[a-z0-9-]+\.amazonaws\.com(\.cn)?/[a-z0-9._/-]+$ ]]; then
+            echo "::error::Terraform output is not a valid ECR repository URL."
+            exit 1
+          fi
+          printf 'repository_url=%s\n' "$repository_url" >> "$GITHUB_OUTPUT"
 
     outputs:
       repository_url: ${{ steps.repository.outputs.repository_url }}
@@ -232,7 +236,9 @@ jobs:
         env:
           REPOSITORY_URL: ${{ needs.terraform-bootstrap.outputs.repository_url }}
           IMAGE_TAG: ${{ github.sha }}-${{ github.run_id }}-${{ github.run_attempt }}
-        run: echo "image=$REPOSITORY_URL:$IMAGE_TAG" >> "$GITHUB_OUTPUT"
+        run: |
+          test -n "$REPOSITORY_URL"
+          echo "image=$REPOSITORY_URL:$IMAGE_TAG" >> "$GITHUB_OUTPUT"
 
       - name: Build Docker image
         env:
