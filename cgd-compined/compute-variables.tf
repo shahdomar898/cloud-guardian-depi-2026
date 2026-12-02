@@ -34,7 +34,7 @@ variable "desired_count" {
 variable "health_check_path" {
   description = "HTTP path used by the ALB target group health check"
   type        = string
-  default     = "/actuator/health"
+  default     = "/health"
 }
 
 variable "app_environment" {

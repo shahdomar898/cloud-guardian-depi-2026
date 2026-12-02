@@ -1,41 +1,56 @@
-# cloud-guardian-depi-2026
+# Cloud Guardian — DEPI 2026
 
-Terraform configuration for the **network foundation** and **compute (ECS Fargate + Application Load Balancer)** workloads of the Cloud Guardian project.
+Secure Cloud Applications, DevOps & Compliance by Design.
 
-This is the combined configuration of two workstreams:
+## Project workstreams
 
-- **Network foundation** — VPC, subnets, Internet Gateway, route tables, security groups
-- **Compute** — ECS Fargate service, Application Load Balancer, task definition, IAM roles, CloudWatch logs
+1. **Week 1 — Secure SDLC & CI/CD:** Terraform formatting/validation, Checkov IaC scanning, Gitleaks, Semgrep SAST, and automated tests.
+2. **Week 2 — API, Identity & Serverless:** API Gateway HTTP API, Cognito JWT authentication, Lambda RBAC, security headers, rate limits, and tests.
+3. **Week 3 — Containers & Microservices:** FastAPI container, non-root runtime, Docker health check, Trivy scanning, and tests.
+4. **Week 4 — Compliance & Operations:** control matrix, risk register, incident response, monitoring, disaster recovery, and evidence checklist.
 
-## Repository structure
+## Repository layout
 
-| Path / File | Description |
-|---|---|
-| `network.tf` | VPC, subnets, Internet Gateway, route tables, associations, security groups |
-| `network-variables.tf` | Network input variables |
-| `network-outputs.tf` | VPC, subnet, route table, security group IDs |
-| `compute.tf` | ECS cluster/service, task definition, ALB, target group, listeners, IAM, CloudWatch log group, VPC endpoints |
-| `compute-variables.tf` | Compute input variables |
-| `compute-outputs.tf` | Compute outputs |
-| `backend.tf` | S3 backend + provider requirements |
+- `backend/` — Week 2 Lambda API and unit tests.
+- `container_service/`, `tests/` — Week 3 FastAPI service and tests.
+- `Dockerfile`, `.dockerignore`, `requirements*.txt` — container build.
+- `.github/workflows/security-pipeline.yml` — CI security and validation.
+- `cgd-compined/` — intended combined Terraform root for network and ECS/Fargate compute.
+- Root `network*.tf` files — duplicated legacy network workstream configuration. They describe resources also defined in `cgd-compined/`; never deploy both.
+- `docs/` — architecture, secure SDLC, API, compliance, risk, and operations documentation.
 
-## Prerequisites
+## Implementation status
 
-- Terraform **>= 1.10** (v1.17.2 recommended)
-- AWS credentials / AWS CLI profile (`depi-team-n`) with permission to manage the resources
-- An S3 bucket (`cloud-guardian-depi-2026`) for the Terraform state backend, with DynamoDB locking
+Weeks 1–3 have repository code/configuration and CI evidence. This does not mean all Terraform-defined AWS resources have been deployed. Week 2 API resources were configured and tested separately in AWS. Do not assume ECS, ALB, ECR, or the VPC endpoints have been deployed.
 
-## Get started
+## Safe local validation
+
+From the repository root:
 
 ```bash
-# 1. Initialise (installs providers; skips backend configuration)
-terraform init -backend=false
+terraform fmt -check -recursive
+terraform -chdir=cgd-compined init -backend=false
+terraform -chdir=cgd-compined validate
+python -m unittest discover -s backend -p "test_*.py" -v
+python -m unittest discover -s tests -p "test_*.py" -v
+```
 
-# 2. Validate the configuration
-terraform validate
+`init -backend=false` is local validation only; it does not inspect or reconcile remote state.
 
-# 3. Preview the changes
-terraform plan
+## Terraform deployment safety — mandatory
 
-# 4. Apply
-terraform apply
+- `cgd-compined/` is the intended combined Terraform root for a future reviewed deployment.
+- Root-level `network*.tf` files duplicate resources in `cgd-compined/`. Never deploy both.
+- Both backend files currently point to `s3://cloud-guardian-depi-2026/project/terraform.tfstate`. This is a state-ownership hazard; it does not prove the state object is empty.
+- The S3 backend uses native Terraform lockfile locking (`use_lockfile = true`), not DynamoDB locking.
+- Before remote backend initialization, plan, import, migration, or apply, the infrastructure owner must verify bucket access, state object/versioning, lockfile permissions, state contents, and ownership of manually created AWS resources.
+- Do not run `terraform apply`, `terraform destroy`, state migration, or resource import during routine local validation.
+- A passing CI run does not authorize AWS deployment.
+
+## CI and security notes
+
+The workflow includes Terraform checks, Checkov, Gitleaks, Semgrep, tests, and Trivy scans. Checkov is currently soft-fail while baseline findings are assessed. The Trivy blocking gate covers fixable HIGH/CRITICAL findings under the configured ignore policy; it does not mean the image has zero vulnerabilities.
+
+## Cost and compliance
+
+ECS Fargate, a public ALB, interface VPC endpoints, CloudWatch Logs, and data transfer may incur charges. Review current regional pricing before deployment. This educational project is not a production certification or an attestation of SOC 2, ISO 27001, PCI DSS, or other compliance.
