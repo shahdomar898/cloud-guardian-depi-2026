@@ -44,9 +44,9 @@ This is the combined configuration of two workstreams:
 - **Cognito** authorizes the API: the JWT authorizer checks the token, and
   `backend/handler.py` checks the `cognito:groups` claim (viewer / analyst /
   admin) for each route.
-- **Lambda and ECS** both read the DB secret from Secrets Manager; the ECS
-  task definition injects it as `DB_CREDENTIALS`, and the app's `/db-check`
-  reads it with boto3 and runs `SELECT 1` on RDS.
+- The ECS task definition injects the DB secret as `DB_CREDENTIALS`, and the
+  app's `/db-check` reads it and runs `SELECT 1` on RDS. The Lambda API stores
+  item objects in the encrypted app S3 bucket.
 - **RDS** sits in the private subnets, port 5432 open only from the ECS tasks
   and Lambda security groups.
 - **CloudTrail and Config** watch everything and write to the logs bucket;

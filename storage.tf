@@ -7,7 +7,8 @@ data "aws_caller_identity" "current" {}
 
 # App bucket: private, KMS encrypted, versioned.
 resource "aws_s3_bucket" "app" {
-  bucket = "${local.stor_name}-app"
+  bucket        = "${local.stor_name}-app"
+  force_destroy = true
 
   tags = merge(var.common_tags, { Name = "${local.stor_name}-app" })
 }
@@ -37,7 +38,8 @@ resource "aws_s3_bucket_public_access_block" "app" {
 
 # Logs bucket: CloudTrail + Config write here, KMS encrypted.
 resource "aws_s3_bucket" "logs" {
-  bucket = "${local.stor_name}-logs"
+  bucket        = "${local.stor_name}-logs"
+  force_destroy = true
 
   tags = merge(var.common_tags, { Name = "${local.stor_name}-logs" })
 }
@@ -73,20 +75,62 @@ resource "aws_s3_bucket_policy" "logs" {
     Version = "2012-10-17"
     Statement = [
       {
+        Sid       = "CloudTrailAclCheck"
+        Effect    = "Allow"
+        Principal = { Service = "cloudtrail.amazonaws.com" }
+        Action    = "s3:GetBucketAcl"
+        Resource  = aws_s3_bucket.logs.arn
+        Condition = {
+          StringEquals = {
+            "aws:SourceAccount" = data.aws_caller_identity.current.account_id
+            "aws:SourceArn"     = "arn:${data.aws_partition.current.partition}:cloudtrail:${data.aws_region.current.region}:${data.aws_caller_identity.current.account_id}:trail/${local.mon_name}-trail"
+          }
+        }
+      },
+      {
         Sid       = "CloudTrailWrite"
         Effect    = "Allow"
         Principal = { Service = "cloudtrail.amazonaws.com" }
-        Action    = ["s3:PutObject", "s3:GetBucketAcl"]
-        Resource  = [aws_s3_bucket.logs.arn, "${aws_s3_bucket.logs.arn}/*"]
-        Condition = { StringEquals = { "aws:SourceAccount" = data.aws_caller_identity.current.account_id } }
+        Action    = "s3:PutObject"
+        Resource  = "${aws_s3_bucket.logs.arn}/cloudtrail/AWSLogs/${data.aws_caller_identity.current.account_id}/*"
+        Condition = {
+          StringEquals = {
+            "aws:SourceAccount" = data.aws_caller_identity.current.account_id
+            "aws:SourceArn"     = "arn:${data.aws_partition.current.partition}:cloudtrail:${data.aws_region.current.region}:${data.aws_caller_identity.current.account_id}:trail/${local.mon_name}-trail"
+            "s3:x-amz-acl"      = "bucket-owner-full-control"
+          }
+        }
+      },
+      {
+        Sid       = "ConfigAclCheck"
+        Effect    = "Allow"
+        Principal = { Service = "config.amazonaws.com" }
+        Action    = "s3:GetBucketAcl"
+        Resource  = aws_s3_bucket.logs.arn
+        Condition = {
+          StringEquals = {
+            "aws:SourceAccount" = data.aws_caller_identity.current.account_id
+          }
+          ArnLike = {
+            "aws:SourceArn" = "arn:${data.aws_partition.current.partition}:config:${data.aws_region.current.region}:${data.aws_caller_identity.current.account_id}:*"
+          }
+        }
       },
       {
         Sid       = "ConfigWrite"
         Effect    = "Allow"
         Principal = { Service = "config.amazonaws.com" }
-        Action    = ["s3:PutObject", "s3:GetBucketAcl"]
-        Resource  = [aws_s3_bucket.logs.arn, "${aws_s3_bucket.logs.arn}/config/*"]
-        Condition = { StringEquals = { "aws:SourceAccount" = data.aws_caller_identity.current.account_id } }
+        Action    = "s3:PutObject"
+        Resource  = "${aws_s3_bucket.logs.arn}/config/AWSLogs/${data.aws_caller_identity.current.account_id}/Config/*"
+        Condition = {
+          StringEquals = {
+            "aws:SourceAccount" = data.aws_caller_identity.current.account_id
+            "s3:x-amz-acl"      = "bucket-owner-full-control"
+          }
+          ArnLike = {
+            "aws:SourceArn" = "arn:${data.aws_partition.current.partition}:config:${data.aws_region.current.region}:${data.aws_caller_identity.current.account_id}:*"
+          }
+        }
       }
     ]
   })
@@ -106,15 +150,20 @@ resource "aws_security_group" "rds" {
   description = "PostgreSQL access only from ECS tasks and Lambda"
   vpc_id      = aws_vpc.main.id
 
-  ingress {
-    description     = "PostgreSQL from ECS tasks"
-    from_port       = 5432
-    to_port         = 5432
-    protocol        = "tcp"
-    security_groups = [aws_security_group.ecs_tasks.id]
-  }
+  ingress = []
+  egress  = []
 
   tags = merge(var.common_tags, { Name = "${local.stor_name}-rds-sg" })
+}
+
+# PostgreSQL access from ECS tasks only.
+resource "aws_vpc_security_group_ingress_rule" "rds_from_ecs" {
+  security_group_id            = aws_security_group.rds.id
+  referenced_security_group_id = aws_security_group.ecs_tasks.id
+  description                  = "PostgreSQL from ECS tasks"
+  ip_protocol                  = "tcp"
+  from_port                    = 5432
+  to_port                      = 5432
 }
 
 # Lambda -> RDS on 5432 (separate rules: inline rules on both SGs would cycle).

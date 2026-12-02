@@ -11,6 +11,11 @@ variable "container_image" {
 variable "acm_certificate_arn" {
   description = "ACM certificate ARN in the same AWS Region as the ALB (us-east-1)"
   type        = string
+
+  validation {
+    condition     = can(regex("^arn:aws:acm:us-east-1:[0-9]{12}:certificate/[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$", var.acm_certificate_arn))
+    error_message = "acm_certificate_arn must be a valid ACM certificate ARN in us-east-1."
+  }
 }
 
 variable "container_cpu" {

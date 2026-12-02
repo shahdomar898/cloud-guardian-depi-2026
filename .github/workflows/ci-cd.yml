@@ -20,14 +20,15 @@ on:
 
 permissions:
   contents: read
-  security-events: write
-  pull-requests: write
 
 jobs:
   # ==================== STAGE 1: SECURITY & CI ====================
   security-checks:
     name: Security (Secrets, SAST, SCA, IaC)
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      security-events: write
     steps:
       - uses: actions/checkout@v4
         with:
@@ -79,10 +80,41 @@ jobs:
           python -m unittest discover -s backend -v
           python -m unittest discover -s src/app/tests -v
 
-  terraform-plan:
-    name: Terraform Validate & Plan
+  terraform-validate:
+    name: Terraform Validate
     runs-on: ubuntu-latest
     needs: security-checks
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Require main for manual AWS operations
+        if: github.event_name == 'workflow_dispatch' && github.ref != 'refs/heads/main'
+        run: |
+          echo "::error::Manual Terraform operations must be dispatched from main."
+          exit 1
+
+      - name: Setup Terraform
+        uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: "1.10.5"
+
+      - name: Terraform Format Check
+        run: terraform fmt -check -recursive
+
+      - name: Terraform Init (no backend)
+        run: terraform init -backend=false -input=false
+
+      - name: Terraform Validate
+        run: terraform validate
+
+  terraform-plan:
+    name: Terraform Plan (trusted branch only)
+    runs-on: ubuntu-latest
+    needs: [security-checks, terraform-validate]
+    if: >
+      (github.event_name == 'push' && github.ref == 'refs/heads/main') ||
+      (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main')
+    environment: aws-ci
     steps:
       - uses: actions/checkout@v4
 
@@ -98,34 +130,46 @@ jobs:
         with:
           terraform_version: "1.10.5"
 
-      - name: Terraform Format Check
-        run: terraform fmt -check -recursive
-
       - name: Terraform Init
         run: terraform init -input=false
-
-      - name: Terraform Validate
-        run: terraform validate
 
       - name: Terraform Plan
         env:
           TF_VAR_container_image: 000000000000.dkr.ecr.us-east-1.amazonaws.com/cloud-guardian-depi-2026-dev-app:ci
-          TF_VAR_acm_certificate_arn: ${{ vars.ACM_CERTIFICATE_ARN }}
+          TF_VAR_acm_certificate_arn: ${{ vars.ACM_CERTIFICATE_ARN || 'arn:aws:acm:us-east-1:000000000000:certificate/00000000-0000-0000-0000-000000000000' }}
         run: >-
           terraform plan -input=false -no-color
+
+  deployment-config:
+    name: Validate Deployment Configuration
+    runs-on: ubuntu-latest
+    needs: [terraform-plan, application-tests]
+    if: >
+      (github.event_name == 'push' && github.ref == 'refs/heads/main') ||
+      (github.event_name == 'workflow_dispatch' && inputs.action == 'apply' && github.ref == 'refs/heads/main')
+    steps:
+      - name: Require ACM certificate for apply
+        env:
+          ACM_CERTIFICATE_ARN: ${{ vars.ACM_CERTIFICATE_ARN }}
+        run: |
+          if [ -z "$ACM_CERTIFICATE_ARN" ]; then
+            echo "::error::Set the repository variable ACM_CERTIFICATE_ARN to a valid us-east-1 ACM certificate ARN before applying."
+            exit 1
+          fi
 
   # Create the repository before pushing the image. This targeted apply also
   # creates only the KMS key dependency needed by the ECR repository.
   terraform-bootstrap:
     name: Terraform ECR Bootstrap
     runs-on: ubuntu-latest
-    needs: [terraform-plan, application-tests]
+    needs: [terraform-plan, application-tests, deployment-config]
     if: >
       (github.event_name == 'push' && github.ref == 'refs/heads/main') ||
-      (github.event_name == 'workflow_dispatch' && inputs.action == 'apply')
+      (github.event_name == 'workflow_dispatch' && inputs.action == 'apply' && github.ref == 'refs/heads/main')
+    environment: aws-ci
     env:
       TF_VAR_container_image: 000000000000.dkr.ecr.us-east-1.amazonaws.com/cloud-guardian-depi-2026-dev-app:bootstrap
-      TF_VAR_acm_certificate_arn: ${{ vars.ACM_CERTIFICATE_ARN }}
+      TF_VAR_acm_certificate_arn: ${{ vars.ACM_CERTIFICATE_ARN || 'arn:aws:acm:us-east-1:000000000000:certificate/00000000-0000-0000-0000-000000000000' }}
     steps:
       - uses: actions/checkout@v4
 
@@ -166,7 +210,8 @@ jobs:
     needs: terraform-bootstrap
     if: >
       (github.event_name == 'push' && github.ref == 'refs/heads/main') ||
-      (github.event_name == 'workflow_dispatch' && inputs.action == 'apply')
+      (github.event_name == 'workflow_dispatch' && inputs.action == 'apply' && github.ref == 'refs/heads/main')
+    environment: aws-ci
     outputs:
       image: ${{ steps.image-ref.outputs.image }}
     steps:
@@ -212,10 +257,10 @@ jobs:
   terraform-apply:
     name: Terraform Apply (CD)
     runs-on: ubuntu-latest
-    needs: [terraform-plan, docker-build]
+    needs: [terraform-plan, deployment-config, docker-build]
     if: >
       (github.event_name == 'push' && github.ref == 'refs/heads/main') ||
-      (github.event_name == 'workflow_dispatch' && inputs.action == 'apply')
+      (github.event_name == 'workflow_dispatch' && inputs.action == 'apply' && github.ref == 'refs/heads/main')
     environment: production
     env:
       TF_VAR_container_image: ${{ needs.docker-build.outputs.image }}
@@ -245,11 +290,11 @@ jobs:
     name: Terraform Destroy (CD)
     runs-on: ubuntu-latest
     needs: terraform-plan
-    if: github.event_name == 'workflow_dispatch' && inputs.action == 'destroy'
+    if: github.event_name == 'workflow_dispatch' && inputs.action == 'destroy' && github.ref == 'refs/heads/main'
     environment: production
     env:
       TF_VAR_container_image: 000000000000.dkr.ecr.us-east-1.amazonaws.com/cloud-guardian-depi-2026-dev-app:destroy
-      TF_VAR_acm_certificate_arn: ${{ vars.ACM_CERTIFICATE_ARN }}
+      TF_VAR_acm_certificate_arn: ${{ vars.ACM_CERTIFICATE_ARN || 'arn:aws:acm:us-east-1:000000000000:certificate/00000000-0000-0000-0000-000000000000' }}
     steps:
       - uses: actions/checkout@v4
 
@@ -270,17 +315,3 @@ jobs:
 
       - name: Terraform Destroy
         run: terraform destroy -input=false -auto-approve
-
-  # ==================== OPTIONAL: AI CODE REVIEW ====================
-  ai-code-review:
-    name: Optional AI Code Review
-    runs-on: ubuntu-latest
-    if: github.event_name == 'pull_request' && contains(github.event.pull_request.labels.*.name, 'ai-review')
-    continue-on-error: true
-    steps:
-      - uses: actions/checkout@v4
-      - name: Run Qodo PR-Agent
-        uses: qodo-ai/pr-agent@main
-        env:
-          OPENAI_KEY: ${{ secrets.OPENAI_API_KEY }}
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

@@ -64,7 +64,7 @@ resource "aws_iam_role_policy" "ecs_task_execution_secrets" {
         Resource = aws_kms_key.main.arn
         Condition = {
           StringEquals = {
-            "kms:ViaService" = "secretsmanager.us-east-1.amazonaws.com"
+            "kms:ViaService" = "secretsmanager.${data.aws_region.current.region}.amazonaws.com"
           }
         }
       }
@@ -169,7 +169,7 @@ resource "aws_ecs_task_definition" "app" {
         [{ name = "DB_HOST", value = aws_db_instance.main.address }]
       )
 
-      # DB credentials from Secrets Manager (task role may read this secret only).
+      # ECS injects DB credentials using the task execution role.
       secrets = [
         {
           name      = "DB_CREDENTIALS"

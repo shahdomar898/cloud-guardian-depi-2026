@@ -35,9 +35,12 @@ standard credential chain:
   variables, and `terraform init` fails with
   `failed to get shared config profile, depi-team-n` if a profile is
   referenced but missing.
-- **In GitHub Actions**: credentials come from the repository secrets
-  (`AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`, `AWS_REGION`) via
-  `aws-actions/configure-aws-credentials` — no profile is needed there.
+- **In GitHub Actions**: put `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`,
+  and `AWS_REGION` in the `aws-ci` and `production` environment secrets.
+  Restrict both environments to the `main` branch, remove any repository-level
+  copies of the AWS credentials, and require reviewers for `production`.
+  The `aws-ci` environment is used for plans, ECR bootstrap, and image pushes;
+  `production` gates apply and destroy. No local profile is used in Actions.
 
 In GitHub Actions, CI creates the ECR repository first, then builds, scans,
 and pushes the commit image before the full Terraform apply. For a local
@@ -99,8 +102,11 @@ terraform plan
 terraform apply
 ```
 
-In GitHub Actions, set the repository variable `ACM_CERTIFICATE_ARN`; the
-workflow passes the pushed commit image URI to Terraform automatically.
+In GitHub Actions, set the repository variable `ACM_CERTIFICATE_ARN` to the
+ACM certificate ARN in `us-east-1`; apply runs stop before creating resources
+if it is missing. Read-only plans use a syntactically valid placeholder when
+it is absent, so pull-request validation does not depend on this variable.
+The workflow passes the pushed commit image URI to Terraform automatically.
 
 ## 5. After apply
 
@@ -119,3 +125,17 @@ workflow passes the pushed commit image URI to Terraform automatically.
 - Region is `us-east-1`, AWS CLI profile is `depi-team-n`, app port is `8080`,
   health path is `/actuator/health`.
 - State backend bucket: `cloud-guardian-depi-2026ii` (S3 lock file enabled).
+- The destroy workflow irreversibly removes app/log bucket contents, the ECR
+  repository and its images, and the RDS instance without a final snapshot.
+- The AWS provisioning identity needs access to the state bucket and
+  permissions to manage the configured AWS services, IAM roles/policies,
+  KMS key, and `iam:PassRole`. Confirm the state bucket exists in `us-east-1`,
+  has versioning, encryption, and S3 Block Public Access enabled, and that its
+  bucket policy denies non-TLS requests and limits access to authorized
+  identities. Grant the Terraform identity `s3:ListBucket` and
+  `s3:GetObject`/`PutObject`/`DeleteObject` on
+  `project/terraform.tfstate` and `project/terraform.tfstate.tflock`; if the
+  bucket uses SSE-KMS, also grant the required KMS encrypt/decrypt/data-key
+  permissions on its key.
+- Update required pull-request checks to use `Terraform Validate`; the AWS
+  state-backed Terraform plan now runs only on trusted `main` workflows.

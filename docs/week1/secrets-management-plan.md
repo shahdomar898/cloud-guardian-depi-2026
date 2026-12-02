@@ -45,22 +45,27 @@ suspected. A leak means: rotate first, investigate second.
 
 ## 3. GitHub Secrets (CI/CD)
 
-Used by `.github/workflows/ci-cd.yml` and `dast.yml`. Set them in the
-repository settings — never in a workflow file:
+Used by `.github/workflows/ci-cd.yml`. Store AWS credentials only as
+environment secrets — never in repository-level secrets or workflow files:
 
 | Secret | Used for |
 |---|---|
-| `AWS_ACCESS_KEY_ID` | Terraform plan/apply and ECR login in CI |
+| `AWS_ACCESS_KEY_ID` | Terraform plan/apply and ECR login |
 | `AWS_SECRET_ACCESS_KEY` | Same as above |
 | `AWS_REGION` | Same as above (`us-east-1`) |
-| `OPENAI_API_KEY` | Optional. Only used by the AI code review job, and only on PRs labelled `ai-review` |
 
 `GITHUB_TOKEN` is provided by GitHub Actions itself and is not stored
 anywhere.
 
+Create `aws-ci` and `production` environments and add the three AWS secrets
+to both. Restrict both environments to the `main` branch; require reviewers
+for `production`. Remove any repository-level copies so pull-request workflows
+cannot access AWS credentials. Remove the unused repository-level
+`OPENAI_API_KEY` secret if it was configured.
+
 Set the non-secret repository variable `ACM_CERTIFICATE_ARN` to the ACM
-certificate ARN in `us-east-1`. The Terraform plan, ECR bootstrap, apply, and
-destroy jobs require this variable.
+certificate ARN in `us-east-1`. Apply requires it; plans and destroy use a
+valid placeholder if it is unset.
 
 ## 4. Terraform state
 

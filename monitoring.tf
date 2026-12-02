@@ -14,6 +14,8 @@ resource "aws_cloudtrail" "main" {
   kms_key_id                    = aws_kms_key.main.arn
 
   tags = merge(var.common_tags, { Name = "${local.mon_name}-trail" })
+
+  depends_on = [aws_s3_bucket_policy.logs]
 }
 
 # One dashboard: Lambda errors, ALB 5xx, RDS CPU.
@@ -129,11 +131,18 @@ resource "aws_iam_role_policy" "flow_logs" {
 
   policy = jsonencode({
     Version = "2012-10-17"
-    Statement = [{
-      Effect   = "Allow"
-      Action   = ["logs:CreateLogGroup", "logs:CreateLogStream", "logs:PutLogEvents", "logs:DescribeLogGroups"]
-      Resource = aws_cloudwatch_log_group.flow_logs.arn
-    }]
+    Statement = [
+      {
+        Effect   = "Allow"
+        Action   = ["logs:CreateLogStream", "logs:PutLogEvents"]
+        Resource = "${aws_cloudwatch_log_group.flow_logs.arn}:*"
+      },
+      {
+        Effect   = "Allow"
+        Action   = "logs:DescribeLogGroups"
+        Resource = "*"
+      }
+    ]
   })
 }
 
@@ -145,4 +154,6 @@ resource "aws_flow_log" "main" {
   iam_role_arn         = aws_iam_role.flow_logs.arn
 
   tags = merge(var.common_tags, { Name = "${local.mon_name}-flow-logs" })
+
+  depends_on = [aws_iam_role_policy.flow_logs]
 }

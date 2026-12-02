@@ -30,13 +30,15 @@ resource "aws_config_configuration_recorder" "main" {
     all_supported                 = true
     include_global_resource_types = true
   }
+
+  depends_on = [aws_iam_role_policy_attachment.config]
 }
 
 resource "aws_config_delivery_channel" "main" {
   name           = "${local.comp_name}-channel"
   s3_bucket_name = aws_s3_bucket.logs.id
   s3_key_prefix  = "config"
-  depends_on     = [aws_config_configuration_recorder.main]
+  depends_on     = [aws_config_configuration_recorder.main, aws_s3_bucket_policy.logs]
 }
 
 resource "aws_config_configuration_recorder_status" "main" {
@@ -47,22 +49,22 @@ resource "aws_config_configuration_recorder_status" "main" {
 
 # The 8 managed Config rules from the project description.
 resource "aws_config_config_rule" "managed" {
-  for_each = toset([
-    "s3-bucket-server-side-encryption-enabled",
-    "rds-storage-encrypted",
-    "cloudtrail-enabled",
-    "iam-root-user-mfa-enabled",
-    "ebs-encrypted-volumes",
-    "s3-bucket-public-read-prohibited",
-    "s3-bucket-public-write-prohibited",
-    "rds-multi-az-support",
-  ])
+  for_each = {
+    "s3-bucket-server-side-encryption-enabled" = "S3_BUCKET_SERVER_SIDE_ENCRYPTION_ENABLED"
+    "rds-storage-encrypted"                    = "RDS_STORAGE_ENCRYPTED"
+    "cloudtrail-enabled"                       = "CLOUD_TRAIL_ENABLED"
+    "iam-root-user-mfa-enabled"                = "ROOT_ACCOUNT_MFA_ENABLED"
+    "ebs-encrypted-volumes"                    = "ENCRYPTED_VOLUMES"
+    "s3-bucket-public-read-prohibited"         = "S3_BUCKET_PUBLIC_READ_PROHIBITED"
+    "s3-bucket-public-write-prohibited"        = "S3_BUCKET_PUBLIC_WRITE_PROHIBITED"
+    "rds-multi-az-support"                     = "RDS_MULTI_AZ_SUPPORT"
+  }
 
   name = each.key
 
   source {
     owner             = "AWS"
-    source_identifier = each.key
+    source_identifier = each.value
   }
 
   depends_on = [aws_config_configuration_recorder_status.main]
@@ -115,4 +117,6 @@ resource "aws_backup_selection" "rds" {
   name         = "${local.comp_name}-rds"
   plan_id      = aws_backup_plan.rds.id
   resources    = [aws_db_instance.main.arn]
+
+  depends_on = [aws_iam_role_policy_attachment.backup]
 }
