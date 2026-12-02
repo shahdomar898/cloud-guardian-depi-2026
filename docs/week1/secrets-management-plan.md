@@ -52,15 +52,19 @@ environment secrets — never in repository-level secrets or workflow files:
 |---|---|
 | `AWS_ACCESS_KEY_ID` | Terraform plan/apply and ECR login |
 | `AWS_SECRET_ACCESS_KEY` | Same as above |
-| `AWS_REGION` | Same as above (`us-east-1`) |
 
 `GITHUB_TOKEN` is provided by GitHub Actions itself and is not stored
 anywhere.
 
-Create `aws-ci` and `production` environments and add the three AWS secrets
-to both. Restrict both environments to the `main` branch; require reviewers
-for `production`. Remove any repository-level copies so pull-request workflows
-cannot access AWS credentials. Remove the unused repository-level
+`AWS_REGION` is a non-secret Actions variable, not a secret. The workflow
+uses `us-east-1` by default when the variable is unset. Do not store the
+region as a secret: GitHub Actions may mask `us-east-1` in ECR repository
+and image URIs and strip those values from job outputs.
+
+Create `aws-ci` and `production` environments and add the two AWS credential
+secrets to both. Restrict both environments to the `main` branch; require
+reviewers for `production`. Remove any repository-level copies so pull-request
+workflows cannot access AWS credentials. Remove the unused repository-level
 `OPENAI_API_KEY` secret if it was configured.
 
 Set the non-secret repository variable `ACM_CERTIFICATE_ARN` to the ACM

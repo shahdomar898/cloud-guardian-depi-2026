@@ -35,12 +35,16 @@ standard credential chain:
   variables, and `terraform init` fails with
   `failed to get shared config profile, depi-team-n` if a profile is
   referenced but missing.
-- **In GitHub Actions**: put `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`,
-  and `AWS_REGION` in the `aws-ci` and `production` environment secrets.
+- **In GitHub Actions**: put `AWS_ACCESS_KEY_ID` and
+  `AWS_SECRET_ACCESS_KEY` in the `aws-ci` and `production` environment
+  secrets. `AWS_REGION` is a non-secret Actions variable; the workflow uses
+  `us-east-1` when it is unset.
   Restrict both environments to the `main` branch, remove any repository-level
   copies of the AWS credentials, and require reviewers for `production`.
   The `aws-ci` environment is used for plans, ECR bootstrap, and image pushes;
   `production` gates apply and destroy. No local profile is used in Actions.
+  Do not store the region as a secret: GitHub Actions can mask `us-east-1`
+  and then drop ECR repository and image URIs containing it from job outputs.
 
 In GitHub Actions, CI creates the ECR repository first, then builds, scans,
 and pushes the commit image before the full Terraform apply. For a local
