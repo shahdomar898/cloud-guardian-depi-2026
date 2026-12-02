@@ -29,7 +29,8 @@ One Terraform project that builds everything:
 - A container app on ECS Fargate behind an HTTPS load balancer.
 - A serverless API on API Gateway + Lambda, protected by Cognito JWT
   and role-based access.
-- A Multi-AZ PostgreSQL database, encrypted, in private subnets.
+- An encrypted single-AZ PostgreSQL database in private subnets, sized for
+  AWS Free Plan limits.
 - WAF, KMS encryption, CloudTrail, Config rules and daily backups.
 
 ## Slide 4 — Architecture

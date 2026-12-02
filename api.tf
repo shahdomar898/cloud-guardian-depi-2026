@@ -110,14 +110,40 @@ resource "aws_api_gateway_authorizer" "cognito" {
   provider_arns = [aws_cognito_user_pool.main.arn]
 }
 
+resource "aws_iam_role" "api_gateway_cloudwatch_logs" {
+  name = "${local.api_name}-apigw-logs-role"
+
+  assume_role_policy = jsonencode({
+    Version = "2012-10-17"
+    Statement = [{
+      Effect = "Allow"
+      Principal = {
+        Service = "apigateway.amazonaws.com"
+      }
+      Action = "sts:AssumeRole"
+    }]
+  })
+}
+
+resource "aws_iam_role_policy_attachment" "api_gateway_cloudwatch_logs" {
+  role       = aws_iam_role.api_gateway_cloudwatch_logs.name
+  policy_arn = "arn:aws:iam::aws:policy/service-role/AmazonAPIGatewayPushToCloudWatchLogs"
+}
+
+resource "aws_api_gateway_account" "main" {
+  cloudwatch_role_arn = aws_iam_role.api_gateway_cloudwatch_logs.arn
+
+  depends_on = [aws_iam_role_policy_attachment.api_gateway_cloudwatch_logs]
+}
+
 locals {
   api_paths = toset(["health", "secure", "analytics", "admin"])
   api_methods = {
-    "GET /health"     = { path = "health", method = "GET", public = true }
-    "GET /secure"     = { path = "secure", method = "GET", public = false }
-    "POST /secure"    = { path = "secure", method = "POST", public = false }
-    "GET /analytics"  = { path = "analytics", method = "GET", public = false }
-    "GET /admin"      = { path = "admin", method = "GET", public = false }
+    "GET /health"    = { path = "health", method = "GET", public = true }
+    "GET /secure"    = { path = "secure", method = "GET", public = false }
+    "POST /secure"   = { path = "secure", method = "POST", public = false }
+    "GET /analytics" = { path = "analytics", method = "GET", public = false }
+    "GET /admin"     = { path = "admin", method = "GET", public = false }
   }
 }
 
@@ -169,6 +195,8 @@ resource "aws_api_gateway_stage" "default" {
   rest_api_id   = aws_api_gateway_rest_api.main.id
   deployment_id = aws_api_gateway_deployment.main.id
   stage_name    = "prod"
+
+  depends_on = [aws_api_gateway_account.main]
 
   access_log_settings {
     destination_arn = aws_cloudwatch_log_group.api.arn

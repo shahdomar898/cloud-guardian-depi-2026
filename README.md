@@ -19,7 +19,7 @@ This is the combined configuration of two workstreams:
 | `compute-outputs.tf` | Compute outputs |
 | `backend.tf` | S3 backend + provider requirements |
 | `security.tf` | One KMS key, Cognito user pool + client + groups, WAF ACLs, Secrets Manager DB secret, Lambda + ECS task roles |
-| `storage.tf` | App + logs S3 buckets, RDS PostgreSQL Multi-AZ, DB subnet group, RDS security group |
+| `storage.tf` | App + logs S3 buckets, Free Plan-sized single-AZ RDS PostgreSQL, DB subnet group, RDS security group |
 | `api.tf` | REST API + Cognito authorizer, Lambda (X-Ray Active), WAF association |
 | `ecr.tf` | ECR repository (scan on push, immutable tags) |
 | `monitoring.tf` | CloudTrail, CloudWatch dashboard, 3 alarms, VPC Flow Logs |
@@ -48,7 +48,8 @@ This is the combined configuration of two workstreams:
   app's `/db-check` reads it and runs `SELECT 1` on RDS. The Lambda API stores
   item objects in the encrypted app S3 bucket.
 - **RDS** sits in the private subnets, port 5432 open only from the ECS tasks
-  and Lambda security groups.
+  and Lambda security groups. It uses a single-AZ `db.t3.micro` instance with
+  20 GB storage to fit AWS Free Plan limits.
 - **CloudTrail and Config** watch everything and write to the logs bucket;
   **Backup** protects RDS daily (RPO 24h / RTO 4h).
 - **X-Ray** is `Active` on Lambda; API Gateway stage tracing is not enabled.

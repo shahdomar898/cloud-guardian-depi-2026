@@ -57,7 +57,7 @@ resource "aws_config_config_rule" "managed" {
     "ebs-encrypted-volumes"                    = "ENCRYPTED_VOLUMES"
     "s3-bucket-public-read-prohibited"         = "S3_BUCKET_PUBLIC_READ_PROHIBITED"
     "s3-bucket-public-write-prohibited"        = "S3_BUCKET_PUBLIC_WRITE_PROHIBITED"
-    "rds-multi-az-support"                     = "RDS_MULTI_AZ_SUPPORT"
+    "rds-instance-public-access-check"         = "RDS_INSTANCE_PUBLIC_ACCESS_CHECK"
   }
 
   name = each.key

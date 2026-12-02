@@ -1,4 +1,4 @@
-# Storage: app S3 bucket, logs S3 bucket, RDS PostgreSQL (Multi-AZ).
+# Storage: app S3 bucket, logs S3 bucket, RDS PostgreSQL.
 locals {
   stor_name = "${var.project_name}-${var.environment}"
 }
@@ -185,7 +185,7 @@ resource "aws_vpc_security_group_egress_rule" "lambda_to_rds" {
   to_port                      = 5432
 }
 
-# RDS PostgreSQL, Multi-AZ, KMS encrypted. Password comes from Secrets Manager.
+# Single-AZ RDS PostgreSQL sized for AWS Free Plan, KMS encrypted. Password comes from Secrets Manager.
 resource "aws_db_instance" "main" {
   identifier              = "${local.stor_name}-db"
   engine                  = "postgres"
@@ -195,7 +195,7 @@ resource "aws_db_instance" "main" {
   storage_type            = "gp3"
   storage_encrypted       = true
   kms_key_id              = aws_kms_key.main.arn
-  multi_az                = true
+  multi_az                = false
   db_name                 = "appdb"
   username                = "cgdadmin"
   password                = jsondecode(aws_secretsmanager_secret_version.db.secret_string)["password"]
