@@ -81,4 +81,9 @@ variable "enable_alb" {
   description = "Whether the application will use an Application Load Balancer"
   type        = bool
   default     = true
+
+  validation {
+    condition     = var.enable_alb
+    error_message = "The current compute configuration requires an ALB; enable_alb must be true."
+  }
 }

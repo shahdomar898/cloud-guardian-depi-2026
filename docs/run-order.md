@@ -1,12 +1,13 @@
 # Run Order
 
-Only the team leader runs `terraform apply`. Everyone else reviews and opens
-a Pull Request.
+Everyone opens a Pull Request for review. A push to `main` runs the
+production apply after the environment's required approval; the team leader
+may also trigger apply manually.
 
 ## 0. Before you start
 
-`container_image` and `acm_certificate_arn` have **no defaults** — fill them
-in `terraform.tfvars` before planning:
+For local Terraform runs, `container_image` and `acm_certificate_arn` have
+**no defaults** — fill them in `terraform.tfvars` before planning:
 
 ```hcl
 container_image     = "<account>.dkr.ecr.us-east-1.amazonaws.com/cloud-guardian-depi-2026-dev-app:<tag>"
@@ -38,11 +39,15 @@ standard credential chain:
   (`AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`, `AWS_REGION`) via
   `aws-actions/configure-aws-credentials` — no profile is needed there.
 
-First run: apply once to create the ECR repository, build and push the image
-(see step 5), then put the pushed image URI in `container_image` and apply
-again so ECS runs it.
+In GitHub Actions, CI creates the ECR repository first, then builds, scans,
+and pushes the commit image before the full Terraform apply. For a local
+first deployment, run the targeted ECR bootstrap before building and pushing
+an image; the full apply requires that image tag to already exist.
 
 ## 1. Check formatting and validate (no AWS calls)
+
+For offline validation only, initialize without the backend. CI and all
+plan/apply/destroy runs use the configured S3 backend instead.
 
 ```bash
 terraform fmt -recursive
@@ -54,25 +59,30 @@ terraform validate
 ## 2. Tests (no AWS calls)
 
 ```bash
+python3 -m pip install -r src/app/requirements-dev.txt
 python3 -m unittest discover -s backend -v
 python3 -m unittest discover -s src/app/tests -v
 ```
 
-## 3. Plan and apply (team leader only)
+## 3. Initialize and bootstrap ECR (first deployment)
+
+The state backend is `cloud-guardian-depi-2026ii` in `us-east-1`. Before
+using it, confirm the bucket exists and the AWS identity has backend access.
+If your local Terraform directory was previously initialized against the old
+bucket, migrate the existing state with `terraform init -migrate-state` and
+verify the state before applying. Do not run a plan/apply from a fresh CI
+checkout until the existing state has been moved to the new bucket.
 
 ```bash
 terraform init
-terraform plan
-terraform apply
+terraform apply -target=aws_ecr_repository.app
 ```
 
-## 4. After apply
+The bootstrap command requires both Terraform variables from the first
+section. The image URI may use a prospective ECR tag at this stage; the
+full apply must use a tag that has already been pushed.
 
-- API endpoint: `terraform output api_endpoint`
-- ECR repository: `terraform output ecr_repository_url`
-- ALB address: `terraform output load_balancer_dns_name`
-
-## 5. Build and push the image (or let CI do it)
+## 4. Build and push the image before the full apply (or let CI do it)
 
 ```bash
 aws ecr get-login-password --region us-east-1 \
@@ -81,8 +91,22 @@ docker build -t <ecr-repo-uri>:<tag> src/app
 docker push <ecr-repo-uri>:<tag>
 ```
 
-Then set `container_image` to that URI in `terraform.tfvars` and run
-`terraform apply` again.
+Set `container_image` to the pushed URI in `terraform.tfvars` before running
+the full plan and apply. Then run:
+
+```bash
+terraform plan
+terraform apply
+```
+
+In GitHub Actions, set the repository variable `ACM_CERTIFICATE_ARN`; the
+workflow passes the pushed commit image URI to Terraform automatically.
+
+## 5. After apply
+
+- API endpoint: `terraform output api_endpoint`
+- ECR repository: `terraform output ecr_repository_url`
+- ALB address: `terraform output load_balancer_dns_name`
 
 ## Notes
 
@@ -94,4 +118,4 @@ Then set `container_image` to that URI in `terraform.tfvars` and run
   daemon on ECS — ECS tracing is out of scope.
 - Region is `us-east-1`, AWS CLI profile is `depi-team-n`, app port is `8080`,
   health path is `/actuator/health`.
-- State backend bucket: `cloud-guardian-depi-2026`.
+- State backend bucket: `cloud-guardian-depi-2026ii` (S3 lock file enabled).

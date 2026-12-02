@@ -58,13 +58,17 @@ repository settings — never in a workflow file:
 `GITHUB_TOKEN` is provided by GitHub Actions itself and is not stored
 anywhere.
 
+Set the non-secret repository variable `ACM_CERTIFICATE_ARN` to the ACM
+certificate ARN in `us-east-1`. The Terraform plan, ECR bootstrap, apply, and
+destroy jobs require this variable.
+
 ## 4. Terraform state
 
-The state backend is an S3 bucket (`cloud-guardian-depi-2026`) with
-encryption on and locking on (`backend.tf`). The state file contains the
-generated DB password, so the bucket must stay private and only the team
-leader's AWS profile (`depi-team-n`) should have access to it. Never
-commit a `.tfstate` file.
+The state backend is an S3 bucket (`cloud-guardian-depi-2026ii`) with
+encryption on and S3 lock-file locking enabled (`backend.tf`). The state
+file contains the generated DB password, so the bucket must stay private and
+only the team leader's AWS profile (`depi-team-n`) should have access to it.
+Never commit a `.tfstate` file.
 
 ## 5. What to do if a secret leaks
 

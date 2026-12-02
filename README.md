@@ -29,8 +29,9 @@ This is the combined configuration of two workstreams:
 | `src/app/main.py` | FastAPI app: `/actuator/health`, `/health`, `/db-check` (Secrets Manager + `SELECT 1`) |
 | `src/app/Dockerfile` | Multi-stage image, non-root user, port 8080 |
 | `src/app/requirements.txt` | fastapi, uvicorn, boto3, psycopg2-binary |
+| `src/app/requirements-dev.txt` | Pinned test dependency on top of runtime requirements |
 | `src/app/tests/test_main.py` | App tests (unittest) |
-| `.github/workflows/ci-cd.yml` | Security scans + `docker-build` job (build, Trivy scan, push to ECR) + Terraform plan/apply |
+| `.github/workflows/ci-cd.yml` | Security scans + ECR bootstrap, Docker build/scan/push, Terraform plan/apply |
 | `.github/workflows/dast.yml` | OWASP ZAP baseline scan, manual run only |
 | `docs/run-order.md` | Commands in order |
 | `docs/compliance-matrix.md` / `.csv` | Control mapping to GDPR, PCI-DSS, HIPAA |
@@ -59,25 +60,20 @@ This is the combined configuration of two workstreams:
 
 - Terraform **>= 1.10** (v1.17.2 recommended)
 - AWS credentials / AWS CLI profile (`depi-team-n`) with permission to manage the resources
-- An S3 bucket (`cloud-guardian-depi-2026`) for the Terraform state backend, with DynamoDB locking
+- An S3 bucket (`cloud-guardian-depi-2026ii`) for the Terraform state backend; Terraform uses S3 lock files
 
 ## Get started
 
 ```bash
-# 1. Initialise (installs providers; skips backend configuration)
-terraform init -backend=false
+# 1. Initialise Terraform and connect to the S3 state backend
+terraform init
 
 # 2. Validate the configuration
 terraform validate
-
-# 3. Preview the changes
-terraform plan
-
-# 4. Apply
-terraform apply
 ```
 
-Full run order, including tests and the image build, is in
-`docs/run-order.md`. `container_image` and `acm_certificate_arn` have no
-defaults — set them in `terraform.tfvars` first (see `docs/run-order.md`).
-Only the team leader runs `terraform apply`.
+For deployment, follow `docs/run-order.md` for the required ECR bootstrap,
+image push, and Terraform apply order. Local deployments need
+`container_image` and `acm_certificate_arn` set in `terraform.tfvars`.
+Production applies run on pushes to `main` after environment approval; only
+the team leader should trigger a manual apply.
