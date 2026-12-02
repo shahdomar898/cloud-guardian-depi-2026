@@ -100,7 +100,7 @@ This is the heart of protection in the project, and it brings together all the e
 
 - *One KMS key:* encrypts everything — both S3 buckets, the RDS database, the Secrets Manager secret, the CloudTrail logs, and the CloudWatch log groups. One key is easier to manage and rotate.
 - *Cognito:* a User Pool with an App Client and three groups: `viewer`, `analyst`, and `admin`. These groups are the basis of access control.
-- *WAF:* two Web ACLs — one on the ALB and one on the API — with the same managed rules: AWS Common rules, SQL injection prevention rules, and a rate limit of 100 requests every 5 minutes.
+- *WAF:* a Web ACL on the ALB with AWS Common rules, SQL injection prevention rules, and a rate limit of 100 requests every 5 minutes. API access is protected by the Cognito JWT authorizer and Lambda role checks.
 - *Secrets Manager:* the database password is randomly generated (Random Password), stored as an encrypted secret, and never appears in the code.
 - *IAM roles:* a Lambda role (with permission to work inside the VPC) and an ECS task role, each with only the permissions it needs.
 
@@ -136,7 +136,7 @@ File: `api.tf`, and the code in `backend/handler.py`.
   - `GET /analytics` — needs the `analyst` or `admin` group.
   - `GET /admin` — needs the `admin` group only.
 - *Permission check:* the function reads the `cognito:groups` claim from the token and decides for each route, so verification happens twice: once at the gateway (the token is valid) and once inside the function (the group is suitable).
-- *WAF:* the firewall is also attached to the API, and access logs are saved in CloudWatch.
+- *API access:* the Cognito JWT authorizer and Lambda role checks protect the API; access logs are saved in CloudWatch.
 
 = Containers \& ECR
 
@@ -212,7 +212,7 @@ File: `compliance.tf`, and the full table in `docs/compliance-matrix.md` and `do
   [5], [Lambda], [API backend function with RBAC permission checks],
   [6], [API Gateway (HTTP API)], [API gateway with a JWT authorizer from Cognito],
   [7], [Cognito], [User Pool and groups viewer / analyst / admin],
-  [8], [WAF], [Protecting the ALB and the API: managed rules and rate limiting],
+  [8], [WAF], [Protecting the ALB: managed rules and rate limiting],
   [9], [KMS], [One encryption key for all data],
   [10], [Secrets Manager], [Generated database password],
   [11], [S3], [Application bucket and logs bucket],

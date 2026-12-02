@@ -7,7 +7,7 @@
 ## What the design gives us (from the code)
 
 - RDS PostgreSQL, Multi-AZ (`multi_az = true`, `storage.tf`), 20 GB
-  gp3, backup retention 7 days.
+  gp3, automated backup retention 1 day.
 - ALB in 2 public subnets, one per AZ (`us-east-1a`, `us-east-1b`),
   health check on `/actuator/health` every 30 s (`compute.tf`).
 - ECS Fargate service in 2 private subnets, `desired_count = 1`,
