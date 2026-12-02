@@ -70,7 +70,7 @@ Notes:
 | Secrets Manager | DB username/password; the task role may read this secret only |
 | S3 | App bucket (Lambda API stores items as JSON there — separate path) |
 | CloudWatch / X-Ray | Container logs go to the `/ecs/.../app` log group; Lambda is traced |
-| WAF | Protects the ALB and the API Gateway in front of the app |
+| WAF | Protects the ALB; API routes use Cognito JWT authorization |
 | AWS Config / Backup | 8 Config rules watch the resources; daily Backup covers RDS |
 
 ## Wiring (applied)

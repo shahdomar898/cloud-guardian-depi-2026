@@ -43,7 +43,7 @@ apply` has not been done yet, so it cannot be confirmed live.
 |---|---|---|
 | Input validation rejects SQLi / XSS patterns with 400 | Done (unit-tested) | `backend/handler.py`, test 4/4 |
 | No user input in SQL — only the fixed query `SELECT 1` | Done | `src/app/main.py` |
-| WAF: Common + SQLi managed rule groups, rate limit 100 req / 5 min per IP, on ALB and API | To verify after apply | `security.tf` |
+| WAF: Common + SQLi managed rule groups, rate limit 100 req / 5 min per IP, on ALB | To verify after apply | `security.tf` |
 | Container runs as non-root `appuser`, multi-stage image | Done | `src/app/Dockerfile` |
 | Container app tests | Done | `src/app/tests/test_main.py` — 3/3 pass |
 | ECR scan on push + immutable tags | To verify after apply | `ecr.tf` |

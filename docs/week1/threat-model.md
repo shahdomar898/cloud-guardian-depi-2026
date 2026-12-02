@@ -70,11 +70,12 @@ in the code, with the file where it lives.
 ## T7 — Denial of service: flood the ALB or the API
 
 - **Threat:** a flood of requests makes the app or the API unavailable.
-- **Mitigation:** both WAF ACLs (one on the ALB, one on the API) run the
-  AWS managed rule groups `AWSManagedRulesCommonRuleSet` and
-  `AWSManagedRulesSQLiRuleSet`, plus a rate limit of 100 requests per
-  5 minutes per IP (`security.tf`, `aws_wafv2_web_acl.main`). ECS has a
-  deployment circuit breaker with rollback (`compute.tf`).
+- **Mitigation:** the ALB WAF ACL runs the AWS managed rule groups
+  `AWSManagedRulesCommonRuleSet` and `AWSManagedRulesSQLiRuleSet`, plus a
+  rate limit of 100 requests per 5 minutes per IP
+  (`security.tf`, `aws_wafv2_web_acl.main`). API routes use Cognito JWT
+  authorization and Lambda role checks (`api.tf`, `backend/handler.py`).
+  ECS has a deployment circuit breaker with rollback (`compute.tf`).
 
 ## T8 — Elevation of privilege: a viewer reaches admin routes
 
@@ -102,6 +103,6 @@ in the code, with the file where it lives.
 - DDoS above the WAF rate limit (no AWS Shield Advanced).
 - MFA for Cognito users (see T1).
 - Secrets rotation automation (see T5).
-- WAF logging is not configured (Checkov CKV2_AWS_31 fails on both
-  ACLs), so blocked WAF requests are visible in CloudWatch metrics
+- WAF logging is not configured (Checkov CKV2_AWS_31), so blocked WAF
+  requests are visible in CloudWatch metrics
   only, not in a log stream.

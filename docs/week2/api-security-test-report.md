@@ -47,15 +47,15 @@ Rules in the code:
 The handler rejects query strings and bodies matching a simple pattern
 (`select `, `union `, `drop `, `insert `, `<script`, `javascript:`,
 `onerror=` — case-insensitive). Test 4 above proves the SQLi case
-returns 400. This is a first line of defence only; the WAF SQLi managed
-rule group (`AWSManagedRulesSQLiRuleSet` in `security.tf`) is the second
-line. There is no real database query built from user input anywhere:
-the app runs only the fixed query `SELECT 1` (`src/app/main.py`).
+returns 400. This is a first line of defence only. The API Gateway HTTP
+API does not support AWS WAF associations, so API requests rely on this
+validation and Cognito authorization. There is no real database query
+built from user input anywhere: the app runs only the fixed query
+`SELECT 1` (`src/app/main.py`).
 
 ## Rate limiting (WAF)
 
-From `security.tf`, `aws_wafv2_web_acl.main` — the same rule is on both
-ACLs (ALB and API):
+From `security.tf`, `aws_wafv2_web_acl.main` — this rule protects the ALB:
 
 - **Limit: 100 requests per 5 minutes per IP.** The rule is called
   `rate-limit`, priority 30, action `block`, aggregate key `IP`.

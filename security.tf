@@ -99,10 +99,10 @@ resource "aws_cognito_user_group" "main" {
   precedence   = each.value
 }
 
-# WAF: two ACLs with the same rules, one for the ALB and one for the API.
+# WAF: the ALB uses the managed rules and rate limit.
 resource "aws_wafv2_web_acl" "main" {
-  count = 2
-  name  = "${local.sec_name}-waf-${count.index == 0 ? "alb" : "api"}"
+  count = 1
+  name  = "${local.sec_name}-waf-alb"
   scope = "REGIONAL"
 
   default_action {
@@ -157,14 +157,14 @@ resource "aws_wafv2_web_acl" "main" {
 
   visibility_config {
     cloudwatch_metrics_enabled = true
-    metric_name                = "${local.sec_name}-waf-${count.index == 0 ? "alb" : "api"}"
+    metric_name                = "${local.sec_name}-waf-alb"
     sampled_requests_enabled   = true
   }
 
   tags = merge(var.common_tags, { Name = "${local.sec_name}-waf" })
 }
 
-# WAF on the ALB (the API association is in api.tf).
+# WAF on the ALB.
 resource "aws_wafv2_web_acl_association" "alb" {
   count        = var.enable_alb ? 1 : 0
   resource_arn = aws_lb.app.arn

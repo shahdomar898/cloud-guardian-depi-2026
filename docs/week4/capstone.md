@@ -35,8 +35,8 @@ One Terraform project that builds everything:
 ## Slide 4 — Architecture
 
 Traffic flow: user → WAF → ALB (public subnets) → ECS tasks (private
-subnets) → RDS (private subnets). API calls go: user → WAF → API
-Gateway (JWT check) → Lambda (role check) → S3.
+subnets) → RDS (private subnets). API calls go: user → API Gateway
+(JWT check) → Lambda (role check) → S3.
 
 Nothing reaches the database except the app and the Lambda. There is
 no NAT Gateway — private tasks reach AWS services through VPC
@@ -51,7 +51,7 @@ endpoints.
 - Encryption: one KMS key covers S3, RDS, Secrets Manager, CloudTrail
   and logs.
 - Edge: WAF managed rules plus a rate limit of 100 requests per
-  5 minutes per IP, on the ALB and the API.
+  5 minutes per IP on the ALB. API routes use Cognito JWT authorization.
 
 ## Slide 6 — Demo
 
