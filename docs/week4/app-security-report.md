@@ -65,7 +65,7 @@ apply` has not been done yet, so it cannot be confirmed live.
 | Control | Status | Evidence |
 |---|---|---|
 | Daily RDS backup 05:00 UTC, kept 7 days, KMS-encrypted vault | To verify after apply | `compliance.tf` |
-| 8 AWS Config managed rules (S3 encryption, RDS encryption, CloudTrail, root MFA, EBS encryption, S3 public read/write, RDS Multi-AZ) | To verify after apply | `compliance.tf` |
+| 8 AWS Config managed rules (S3 encryption, RDS encryption/public access, CloudTrail, root MFA, EBS encryption, S3 public read/write) | To verify after apply | `compliance.tf` |
 | 18-control mapping to GDPR / PCI-DSS / HIPAA (supporting controls, not a certification) | Done | `docs/compliance-matrix.md` |
 
 ## 7. Scan results (local, 2026-12-02)

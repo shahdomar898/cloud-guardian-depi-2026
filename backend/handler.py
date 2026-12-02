@@ -1,4 +1,4 @@
-"""Lambda behind the HTTP API: public health + JWT RBAC + simple items.
+"""Lambda behind API Gateway: public health + Cognito RBAC + simple items.
 
 Groups come from the Cognito JWT claim ``cognito:groups``. Items are stored
 as JSON files in the app S3 bucket when boto3 is available (Lambda runtime);
@@ -18,8 +18,10 @@ _ITEMS = {}  # in-memory fallback store
 
 def _groups(event):
     """Read cognito:groups as a list, whatever shape it has."""
+    authorizer = event.get("requestContext", {}).get("authorizer", {}) or {}
     claims = (
-        event.get("requestContext", {}).get("authorizer", {}).get("jwt", {}).get("claims", {})
+        authorizer.get("jwt", {}).get("claims", {})
+        or authorizer.get("claims", {})
         or {}
     )
     raw = claims.get("cognito:groups", [])
@@ -36,7 +38,13 @@ def _resp(code, body):
 
 
 def _bad_input(event):
-    text = " ".join([event.get("rawQueryString") or "", event.get("body") or ""])
+    query = event.get("rawQueryString") or ""
+    if not query:
+        query = "&".join(
+            "%s=%s" % (key, value)
+            for key, value in (event.get("queryStringParameters") or {}).items()
+        )
+    text = " ".join([query, event.get("body") or ""])
     return bool(BAD_INPUT.search(text))
 
 
@@ -71,7 +79,10 @@ def _list():
 
 
 def lambda_handler(event, context=None):
-    route = event.get("routeKey", "")
+    route = event.get("routeKey") or "%s %s" % (
+        event.get("httpMethod", ""),
+        event.get("resource", event.get("path", "")),
+    )
     method, _, path = route.partition(" ")
 
     # Public health check.

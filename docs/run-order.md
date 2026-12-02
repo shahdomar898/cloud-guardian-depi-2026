@@ -121,12 +121,9 @@ The workflow passes the pushed commit image URI to Terraform automatically.
 
 ## Notes
 
-- X-Ray is `Active` on Lambda (`tracing_config` in `api.tf`). The HTTP API
-  stage has **no X-Ray setting** in the Terraform AWS provider (verified
-  against the installed provider v6.74.0 schema: `aws_apigatewayv2_stage`
-  exposes only access logs and route settings), so API-side tracing comes
-  from the Lambda segments plus the API access logs. There is no X-Ray
-  daemon on ECS — ECS tracing is out of scope.
+- X-Ray is `Active` on Lambda (`tracing_config` in `api.tf`); API Gateway
+  stage tracing is not enabled. API access logs are enabled. There is no
+  X-Ray daemon on ECS — ECS tracing is out of scope.
 - AWS resource region is `us-east-1`, AWS CLI profile is `depi-team-n`, app
   port is `8080`, health path is `/actuator/health`.
 - State backend bucket: `cloud-guardian-depi-2026ii` in `eu-north-1` (S3 lock
