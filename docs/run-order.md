@@ -69,8 +69,9 @@ python3 -m unittest discover -s src/app/tests -v
 
 ## 3. Initialize and bootstrap ECR (first deployment)
 
-The state backend is `cloud-guardian-depi-2026ii` in `us-east-1`. Before
-using it, confirm the bucket exists and the AWS identity has backend access.
+The state backend is `cloud-guardian-depi-2026ii` in `eu-north-1`; deployed
+AWS resources remain in `us-east-1`. Before using the bucket, confirm it exists
+and the AWS identity has backend access.
 If your local Terraform directory was previously initialized against the old
 bucket, migrate the existing state with `terraform init -migrate-state` and
 verify the state before applying. Do not run a plan/apply from a fresh CI
@@ -122,14 +123,15 @@ The workflow passes the pushed commit image URI to Terraform automatically.
   exposes only access logs and route settings), so API-side tracing comes
   from the Lambda segments plus the API access logs. There is no X-Ray
   daemon on ECS — ECS tracing is out of scope.
-- Region is `us-east-1`, AWS CLI profile is `depi-team-n`, app port is `8080`,
-  health path is `/actuator/health`.
-- State backend bucket: `cloud-guardian-depi-2026ii` (S3 lock file enabled).
+- AWS resource region is `us-east-1`, AWS CLI profile is `depi-team-n`, app
+  port is `8080`, health path is `/actuator/health`.
+- State backend bucket: `cloud-guardian-depi-2026ii` in `eu-north-1` (S3 lock
+  file enabled).
 - The destroy workflow irreversibly removes app/log bucket contents, the ECR
   repository and its images, and the RDS instance without a final snapshot.
 - The AWS provisioning identity needs access to the state bucket and
   permissions to manage the configured AWS services, IAM roles/policies,
-  KMS key, and `iam:PassRole`. Confirm the state bucket exists in `us-east-1`,
+  KMS key, and `iam:PassRole`. Confirm the state bucket exists in `eu-north-1`,
   has versioning, encryption, and S3 Block Public Access enabled, and that its
   bucket policy denies non-TLS requests and limits access to authorized
   identities. Grant the Terraform identity `s3:ListBucket` and
