@@ -126,7 +126,9 @@ jobs:
         continue-on-error: true
 
       - name: Terraform Init
-        run: terraform init -backend=false
+        run: |
+          rm backend.tf
+          terraform init
       - name: Terraform Validate
         run: terraform validate
 
