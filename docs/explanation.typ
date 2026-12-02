@@ -100,7 +100,7 @@ This is the heart of protection in the project, and it brings together all the e
 
 - *One KMS key:* encrypts everything — both S3 buckets, the RDS database, the Secrets Manager secret, the CloudTrail logs, and the CloudWatch log groups. One key is easier to manage and rotate.
 - *Cognito:* a User Pool with an App Client and three groups: `viewer`, `analyst`, and `admin`. These groups are the basis of access control.
-- *WAF:* two Web ACLs — one on the ALB and one on the API — with the same managed rules: AWS Common rules, SQL injection prevention rules, and a rate limit of 100 requests every 5 minutes.
+- *WAF:* one regional Web ACL protects the ALB with AWS Common rules, SQL injection prevention rules, and a rate limit of 100 requests every 5 minutes. The direct HTTP API endpoint is not covered.
 - *Secrets Manager:* the database password is randomly generated (Random Password), stored as an encrypted secret, and never appears in the code.
 - *IAM roles:* a Lambda role (with permission to work inside the VPC) and an ECS task role, each with only the permissions it needs.
 
@@ -114,14 +114,14 @@ This is the heart of protection in the project, and it brings together all the e
 File: `storage.tf`.
 
 - *Two S3 buckets:* one bucket for the application and one for logs. Both have versioning enabled, server-side encryption with the KMS key, and a full public access block. The logs bucket has a policy that allows only CloudTrail to write to it.
-- *RDS PostgreSQL:* a PostgreSQL database across multiple Availability Zones (Multi-AZ), in a private DB Subnet Group, with storage encrypted by the KMS key.
+- *RDS PostgreSQL:* a Free Tier `db.t3.micro` PostgreSQL database with 20 GB storage, single-AZ, in a private DB Subnet Group, encrypted by the KMS key.
 - *RDS security group:* port `5432` is open only from the ECS task and Lambda security groups — no one else can reach the database.
 
 *How it connects:* the application (ECS) and Lambda read the connection details from Secrets Manager, then connect to RDS inside the private network. There is no password in any file or exposed environment variable.
 
 #figure(
   image("diagrams/storage-db.png", width: 100%),
-  caption: [Storage and database diagram — S3 and RDS Multi-AZ],
+  caption: [Storage and database diagram — S3 and single-AZ RDS],
 )
 
 = API \& Lambda
@@ -136,7 +136,7 @@ File: `api.tf`, and the code in `backend/handler.py`.
   - `GET /analytics` — needs the `analyst` or `admin` group.
   - `GET /admin` — needs the `admin` group only.
 - *Permission check:* the function reads the `cognito:groups` claim from the token and decides for each route, so verification happens twice: once at the gateway (the token is valid) and once inside the function (the group is suitable).
-- *WAF:* the firewall is also attached to the API, and access logs are saved in CloudWatch.
+- *WAF:* the firewall protects the ALB; it cannot be attached to this API Gateway v2 HTTP API stage. The API uses a Cognito JWT authorizer.
 
 = Containers \& ECR
 
@@ -212,11 +212,11 @@ File: `compliance.tf`, and the full table in `docs/compliance-matrix.md` and `do
   [5], [Lambda], [API backend function with RBAC permission checks],
   [6], [API Gateway (HTTP API)], [API gateway with a JWT authorizer from Cognito],
   [7], [Cognito], [User Pool and groups viewer / analyst / admin],
-  [8], [WAF], [Protecting the ALB and the API: managed rules and rate limiting],
+  [8], [WAF], [Protecting the ALB: managed rules and rate limiting],
   [9], [KMS], [One encryption key for all data],
   [10], [Secrets Manager], [Generated database password],
   [11], [S3], [Application bucket and logs bucket],
-  [12], [RDS PostgreSQL], [Encrypted Multi-AZ database in a private network],
+  [12], [RDS PostgreSQL], [Encrypted single-AZ database in a private network],
   [13], [CloudWatch], [Logs, a monitoring dashboard, and three alarms],
   [14], [CloudTrail], [Recording every API call, with integrity validation],
   [15], [AWS Config], [Eight managed rules for continuous compliance checks],

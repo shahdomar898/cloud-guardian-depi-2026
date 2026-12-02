@@ -66,11 +66,11 @@ Notes:
 | ECS Fargate + ALB | The app runs as the container task; the ALB serves it on HTTPS 443 |
 | ECR | The image is built, Trivy-scanned, and pushed by the `docker-build` job |
 | Cognito | Roles viewer / analyst / admin; the API (Lambda) enforces RBAC |
-| RDS PostgreSQL | `items` table, Multi-AZ, private subnets, port 5432 from ECS only |
+| RDS PostgreSQL | `items` table, Free Tier `db.t3.micro`, single-AZ, private subnets, port 5432 from ECS only |
 | Secrets Manager | DB username/password; the task role may read this secret only |
 | S3 | App bucket (Lambda API stores items as JSON there — separate path) |
 | CloudWatch / X-Ray | Container logs go to the `/ecs/.../app` log group; Lambda is traced |
-| WAF | Protects the ALB and the API Gateway in front of the app |
+| WAF | Protects the ALB; the direct HTTP API endpoint is not covered |
 | AWS Config / Backup | 8 Config rules watch the resources; daily Backup covers RDS |
 
 ## Wiring (applied)

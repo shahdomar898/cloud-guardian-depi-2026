@@ -70,11 +70,12 @@ in the code, with the file where it lives.
 ## T7 — Denial of service: flood the ALB or the API
 
 - **Threat:** a flood of requests makes the app or the API unavailable.
-- **Mitigation:** both WAF ACLs (one on the ALB, one on the API) run the
-  AWS managed rule groups `AWSManagedRulesCommonRuleSet` and
+- **Mitigation:** the ALB WAF runs the AWS managed rule groups
+  `AWSManagedRulesCommonRuleSet` and
   `AWSManagedRulesSQLiRuleSet`, plus a rate limit of 100 requests per
   5 minutes per IP (`security.tf`, `aws_wafv2_web_acl.main`). ECS has a
-  deployment circuit breaker with rollback (`compute.tf`).
+  deployment circuit breaker with rollback (`compute.tf`). The direct
+  HTTP API endpoint is not protected by this WAF.
 
 ## T8 — Elevation of privilege: a viewer reaches admin routes
 

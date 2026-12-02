@@ -29,14 +29,16 @@ One Terraform project that builds everything:
 - A container app on ECS Fargate behind an HTTPS load balancer.
 - A serverless API on API Gateway + Lambda, protected by Cognito JWT
   and role-based access.
-- A Multi-AZ PostgreSQL database, encrypted, in private subnets.
+- An encrypted Free Tier PostgreSQL database in private subnets
+  (`db.t3.micro`, 20 GB, single-AZ).
 - WAF, KMS encryption, CloudTrail, Config rules and daily backups.
 
 ## Slide 4 — Architecture
 
 Traffic flow: user → WAF → ALB (public subnets) → ECS tasks (private
-subnets) → RDS (private subnets). API calls go: user → WAF → API
-Gateway (JWT check) → Lambda (role check) → S3.
+subnets) → RDS (private subnets). API calls go: user → API Gateway
+(JWT check) → Lambda (role check) → S3; the direct API endpoint is not
+protected by the ALB WAF.
 
 Nothing reaches the database except the app and the Lambda. There is
 no NAT Gateway — private tasks reach AWS services through VPC
@@ -51,7 +53,7 @@ endpoints.
 - Encryption: one KMS key covers S3, RDS, Secrets Manager, CloudTrail
   and logs.
 - Edge: WAF managed rules plus a rate limit of 100 requests per
-  5 minutes per IP, on the ALB and the API.
+  5 minutes per IP on the ALB.
 
 ## Slide 6 — Demo
 

@@ -43,7 +43,7 @@ apply` has not been done yet, so it cannot be confirmed live.
 |---|---|---|
 | Input validation rejects SQLi / XSS patterns with 400 | Done (unit-tested) | `backend/handler.py`, test 4/4 |
 | No user input in SQL — only the fixed query `SELECT 1` | Done | `src/app/main.py` |
-| WAF: Common + SQLi managed rule groups, rate limit 100 req / 5 min per IP, on ALB and API | To verify after apply | `security.tf` |
+| WAF: Common + SQLi managed rule groups, rate limit 100 req / 5 min per IP, on ALB (not the direct HTTP API endpoint) | To verify after apply | `security.tf` |
 | Container runs as non-root `appuser`, multi-stage image | Done | `src/app/Dockerfile` |
 | Container app tests | Done | `src/app/tests/test_main.py` — 3/3 pass |
 | ECR scan on push + immutable tags | To verify after apply | `ecr.tf` |
@@ -65,7 +65,7 @@ apply` has not been done yet, so it cannot be confirmed live.
 | Control | Status | Evidence |
 |---|---|---|
 | Daily RDS backup 05:00 UTC, kept 7 days, KMS-encrypted vault | To verify after apply | `compliance.tf` |
-| 8 AWS Config managed rules (S3 encryption, RDS encryption, CloudTrail, root MFA, EBS encryption, S3 public read/write, RDS Multi-AZ) | To verify after apply | `compliance.tf` |
+| 8 AWS Config managed rules (S3 encryption, RDS encryption, CloudTrail, root MFA, EBS encryption, S3 public read/write, RDS Multi-AZ) | To verify after apply; RDS Multi-AZ is not met by the Free Tier configuration | `compliance.tf` |
 | 18-control mapping to GDPR / PCI-DSS / HIPAA (supporting controls, not a certification) | Done | `docs/compliance-matrix.md` |
 
 ## 7. Scan results (local, 2026-12-02)
