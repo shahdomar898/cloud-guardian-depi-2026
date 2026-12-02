@@ -1,0 +1,123 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Cloud Guardian — Demo App</title>
+<style>
+  body { font-family: system-ui, sans-serif; max-width: 720px; margin: 2rem auto;
+         padding: 0 1rem; color: #1f2937; }
+  h1 { font-size: 1.4rem; }
+  .cards { display: flex; gap: 1rem; margin: 1rem 0; }
+  .card { flex: 1; border: 1px solid #d1d5db; border-radius: 8px; padding: 1rem; }
+  .card b { display: block; margin-bottom: .4rem; }
+  .ok { color: #047857; } .bad { color: #b91c1c; }
+  ul { list-style: none; padding: 0; }
+  li { border-bottom: 1px solid #e5e7eb; padding: .4rem 0; }
+  form { display: flex; gap: .5rem; margin-top: 1rem; flex-wrap: wrap; }
+  input, select, button { padding: .5rem; font-size: 1rem; }
+  button { background: #2563eb; color: #fff; border: 0; border-radius: 6px;
+           cursor: pointer; }
+  button:disabled { background: #9ca3af; cursor: not-allowed; }
+  #error { color: #b91c1c; margin-top: .5rem; min-height: 1.2em; }
+  .note { background: #f3f4f6; border-radius: 8px; padding: .8rem 1rem;
+          font-size: .9rem; margin-top: 1.5rem; }
+</style>
+</head>
+<body>
+<h1>Cloud Guardian — Demo App</h1>
+<p>Small demo for the project: API health, database check, and items stored in RDS.</p>
+
+<div class="cards">
+  <div class="card"><b>API health</b><span id="api">checking…</span></div>
+  <div class="card"><b>Database</b><span id="db">checking…</span></div>
+</div>
+
+<h2>Items</h2>
+<ul id="items"><li>loading…</li></ul>
+
+<h2>Add item</h2>
+<label>Role
+  <select id="role">
+    <option value="viewer">viewer (read only)</option>
+    <option value="analyst">analyst (read only)</option>
+    <option value="admin">admin (can add)</option>
+  </select>
+</label>
+<form id="add-form">
+  <input id="name" placeholder="Item name" maxlength="100" required>
+  <input id="owner" placeholder="Owner" maxlength="100" required>
+  <button id="add-btn" type="submit">Add</button>
+</form>
+<div id="error"></div>
+
+<div class="note">
+  <b>Access by Cognito role:</b> viewer and analyst can only read the list;
+  admin can add items. The role picker above is only a UI hint — the real
+  check happens in Cognito + the Lambda API (RBAC), not in this page.
+</div>
+
+<script>
+  const $ = (id) => document.getElementById(id);
+
+  async function loadStatus() {
+    try {
+      const r = await fetch('/health');
+      $('api').textContent = r.ok ? 'ok' : 'error ' + r.status;
+      $('api').className = r.ok ? 'ok' : 'bad';
+    } catch (e) { $('api').textContent = 'unreachable'; $('api').className = 'bad'; }
+    try {
+      const r = await fetch('/db-check');
+      const d = await r.json();
+      $('db').textContent = d.db === 'ok' ? 'ok' : 'error: ' + (d.detail || 'unknown');
+      $('db').className = d.db === 'ok' ? 'ok' : 'bad';
+    } catch (e) { $('db').textContent = 'unreachable'; $('db').className = 'bad'; }
+  }
+
+  async function loadItems() {
+    try {
+      const r = await fetch('/items');
+      const d = await r.json();
+      $('items').innerHTML = d.items.length
+        ? d.items.map((it) => `<li>#${it.id} — ${it.name} <small>(owner: ${it.owner})</small></li>`).join('')
+        : '<li>No items yet.</li>';
+    } catch (e) {
+      $('items').innerHTML = '<li>Could not load items.</li>';
+    }
+  }
+
+  function updateForm() {
+    const admin = $('role').value === 'admin';
+    $('add-btn').disabled = !admin;
+    $('name').disabled = !admin;
+    $('owner').disabled = !admin;
+  }
+
+  $('role').addEventListener('change', updateForm);
+
+  $('add-form').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    $('error').textContent = '';
+    try {
+      const r = await fetch('/items', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ name: $('name').value, owner: $('owner').value }),
+      });
+      if (!r.ok) {
+        const d = await r.json().catch(() => ({}));
+        throw new Error(d.detail || ('HTTP ' + r.status));
+      }
+      $('name').value = '';
+      await loadItems();
+    } catch (err) {
+      $('error').textContent = 'Could not add item: ' + err.message;
+    }
+  });
+
+  updateForm();
+  loadStatus();
+  loadItems();
+</script>
+</body>
+</html>

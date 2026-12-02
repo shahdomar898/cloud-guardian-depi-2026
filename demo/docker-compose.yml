@@ -1,0 +1,27 @@
+# Local demo only: app + PostgreSQL. Wiring is applied (see docs/demo-app.md).
+services:
+  db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_DB: appdb
+      POSTGRES_USER: app
+      POSTGRES_PASSWORD: app
+    ports:
+      - "5432:5432"
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U app -d appdb"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+  app:
+    build: ../src/app
+    environment:
+      DB_HOST: db
+      DB_SECRET_ARN: "local:demo"
+      DB_USER: app
+      DB_PASSWORD: app
+    ports:
+      - "8080:8080"
+    depends_on:
+      db:
+        condition: service_healthy
