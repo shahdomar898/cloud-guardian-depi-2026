@@ -48,13 +48,11 @@ job for this workload (`compute.tf`), and the private route table has
 no internet route at all. Lesson: check what the tasks actually need
 before adding a NAT Gateway.
 
-## 5. WAF is two ACLs, not one
+## 5. WAF protects the ALB
 
-The ALB and the API Gateway stage each need their own WAF ACL, because
-a regional WAF ACL attaches to one resource type at a time. We used
-`count = 2` with the same rules in both (`security.tf`). Forgetting the
-second association would have left the API unprotected while the ALB
-looked safe.
+The regional WAF ACL protects the ALB. AWS WAF does not support direct
+association with this API Gateway v2 HTTP API stage, so the direct API
+endpoint is not protected by this ACL; its JWT authorizer remains enabled.
 
 ## 6. The groups claim does not always arrive as a list
 

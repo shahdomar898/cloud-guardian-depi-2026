@@ -1,4 +1,4 @@
-# API: HTTP API + Cognito JWT authorizer + Lambda (X-Ray Active) + WAF.
+# API: HTTP API + Cognito JWT authorizer + Lambda (X-Ray Active).
 locals {
   api_name = "${var.project_name}-${var.environment}"
 }
@@ -158,13 +158,7 @@ resource "aws_lambda_permission" "api" {
   source_arn    = "${aws_apigatewayv2_api.main.execution_arn}/*/*"
 }
 
-# WAF on the API stage (the ALB association is in security.tf).
-resource "aws_wafv2_web_acl_association" "api" {
-  resource_arn = aws_apigatewayv2_stage.default.arn
-  web_acl_arn  = aws_wafv2_web_acl.main[1].arn
-}
-
 output "api_endpoint" {
-  description = "HTTP API endpoint URL"
+  description = "Direct HTTP API endpoint URL (not protected by the ALB WAF)"
   value       = aws_apigatewayv2_api.main.api_endpoint
 }

@@ -19,8 +19,8 @@ This is the combined configuration of two workstreams:
 | `compute-outputs.tf` | Compute outputs |
 | `backend.tf` | S3 backend + provider requirements |
 | `security.tf` | One KMS key, Cognito user pool + client + groups, WAF ACLs, Secrets Manager DB secret, Lambda + ECS task roles |
-| `storage.tf` | App + logs S3 buckets, RDS PostgreSQL Multi-AZ, DB subnet group, RDS security group |
-| `api.tf` | HTTP API + Cognito JWT authorizer, Lambda (X-Ray Active), WAF association |
+| `storage.tf` | App + logs S3 buckets, Free Tier RDS PostgreSQL, DB subnet group, RDS security group |
+| `api.tf` | HTTP API + Cognito JWT authorizer, Lambda (X-Ray Active) |
 | `ecr.tf` | ECR repository (scan on push, immutable tags) |
 | `monitoring.tf` | CloudTrail, CloudWatch dashboard, 3 alarms, VPC Flow Logs |
 | `compliance.tf` | 8 managed AWS Config rules, AWS Backup vault + daily RDS plan |
@@ -40,7 +40,8 @@ This is the combined configuration of two workstreams:
 
 - **One KMS key** (`security.tf`) encrypts the S3 buckets, RDS, the Secrets
   Manager secret, CloudTrail and the CloudWatch log groups.
-- **WAF** protects the ALB and the API (one ACL each, same managed rules).
+- **WAF** protects the ALB with managed rules. The direct HTTP API endpoint
+  is not protected by the ALB's WAF.
 - **Cognito** authorizes the API: the JWT authorizer checks the token, and
   `backend/handler.py` checks the `cognito:groups` claim (viewer / analyst /
   admin) for each route.

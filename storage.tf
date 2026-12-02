@@ -1,4 +1,4 @@
-# Storage: app S3 bucket, logs S3 bucket, RDS PostgreSQL (Multi-AZ).
+# Storage: app S3 bucket, logs S3 bucket, Free Tier RDS PostgreSQL.
 locals {
   stor_name = "${var.project_name}-${var.environment}"
 }
@@ -185,8 +185,9 @@ resource "aws_vpc_security_group_egress_rule" "lambda_to_rds" {
   to_port                      = 5432
 }
 
-# RDS PostgreSQL, Multi-AZ, KMS encrypted. Password comes from Secrets Manager.
+# Free Tier RDS PostgreSQL, KMS encrypted. Password comes from Secrets Manager.
 resource "aws_db_instance" "main" {
+  #checkov:skip=CKV_AWS_157: Free Tier requires a single-AZ RDS instance.
   identifier              = "${local.stor_name}-db"
   engine                  = "postgres"
   engine_version          = "16.4"
@@ -195,14 +196,14 @@ resource "aws_db_instance" "main" {
   storage_type            = "gp3"
   storage_encrypted       = true
   kms_key_id              = aws_kms_key.main.arn
-  multi_az                = true
+  multi_az                = false
   db_name                 = "appdb"
   username                = "cgdadmin"
   password                = jsondecode(aws_secretsmanager_secret_version.db.secret_string)["password"]
   db_subnet_group_name    = aws_db_subnet_group.main.name
   vpc_security_group_ids  = [aws_security_group.rds.id]
   publicly_accessible     = false
-  backup_retention_period = 7
+  backup_retention_period = 1
   deletion_protection     = false
   skip_final_snapshot     = true
 

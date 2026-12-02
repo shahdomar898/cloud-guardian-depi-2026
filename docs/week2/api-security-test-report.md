@@ -54,12 +54,12 @@ the app runs only the fixed query `SELECT 1` (`src/app/main.py`).
 
 ## Rate limiting (WAF)
 
-From `security.tf`, `aws_wafv2_web_acl.main` — the same rule is on both
-ACLs (ALB and API):
+From `security.tf`, `aws_wafv2_web_acl.main` — these rules protect the
+ALB, not the direct HTTP API endpoint:
 
 - **Limit: 100 requests per 5 minutes per IP.** The rule is called
   `rate-limit`, priority 30, action `block`, aggregate key `IP`.
-- On top of that, both ACLs run the AWS managed rule groups
+- The ACL also runs the AWS managed rule groups
   `AWSManagedRulesCommonRuleSet` (priority 10) and
   `AWSManagedRulesSQLiRuleSet` (priority 20), with CloudWatch metrics
   and sampled requests on.
