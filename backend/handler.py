@@ -43,36 +43,30 @@ def _bad_input(event):
 def _save(item):
     bucket = os.environ.get("APP_BUCKET")
     if bucket:
-        try:
-            import boto3
+        import boto3
 
-            boto3.client("s3").put_object(
-                Bucket=bucket,
-                Key="items/%s.json" % item["id"],
-                Body=json.dumps(item),
-                ContentType="application/json",
-            )
-            return
-        except Exception:
-            pass  # fall through to the memory store
+        boto3.client("s3").put_object(
+            Bucket=bucket,
+            Key="items/%s.json" % item["id"],
+            Body=json.dumps(item),
+            ContentType="application/json",
+        )
+        return
     _ITEMS[item["id"]] = item
 
 
 def _list():
     bucket = os.environ.get("APP_BUCKET")
     if bucket:
-        try:
-            import boto3
+        import boto3
 
-            s3 = boto3.client("s3")
-            keys = s3.list_objects_v2(Bucket=bucket, Prefix="items/").get("Contents", [])
-            items = []
-            for key in keys:
-                obj = s3.get_object(Bucket=bucket, Key=key["Key"])
-                items.append(json.loads(obj["Body"].read()))
-            return items
-        except Exception:
-            pass  # fall through to the memory store
+        s3 = boto3.client("s3")
+        keys = s3.list_objects_v2(Bucket=bucket, Prefix="items/").get("Contents", [])
+        items = []
+        for key in keys:
+            obj = s3.get_object(Bucket=bucket, Key=key["Key"])
+            items.append(json.loads(obj["Body"].read()))
+        return items
     return list(_ITEMS.values())
 
 

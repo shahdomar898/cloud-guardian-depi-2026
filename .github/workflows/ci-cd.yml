@@ -20,14 +20,15 @@ on:
 
 permissions:
   contents: read
-  security-events: write
-  pull-requests: write
 
 jobs:
   # ==================== STAGE 1: SECURITY & CI ====================
   security-checks:
     name: Security (Secrets, SAST, SCA, IaC)
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      security-events: write
     steps:
       - uses: actions/checkout@v4
         with:
@@ -59,18 +60,160 @@ jobs:
           severity: 'CRITICAL,HIGH'
           exit-code: '0' # Change it to 1 when you want to block deployment if vulnerabilities are found
 
+  # ==================== STAGE 2: TERRAFORM PLAN (CI) ====================
+  application-tests:
+    name: Python Unit Tests
+    runs-on: ubuntu-latest
+    needs: security-checks
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install test dependencies
+        run: python -m pip install -r src/app/requirements-dev.txt
+
+      - name: Run unit tests
+        run: |
+          python -m unittest discover -s backend -v
+          python -m unittest discover -s src/app/tests -v
+
+  terraform-validate:
+    name: Terraform Validate
+    runs-on: ubuntu-latest
+    needs: security-checks
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Require main for manual AWS operations
+        if: github.event_name == 'workflow_dispatch' && github.ref != 'refs/heads/main'
+        run: |
+          echo "::error::Manual Terraform operations must be dispatched from main."
+          exit 1
+
+      - name: Setup Terraform
+        uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: "1.10.5"
+
+      - name: Terraform Format Check
+        run: terraform fmt -check -recursive
+
+      - name: Terraform Init (no backend)
+        run: terraform init -backend=false -input=false
+
+      - name: Terraform Validate
+        run: terraform validate
+
+  terraform-plan:
+    name: Terraform Plan (trusted branch only)
+    runs-on: ubuntu-latest
+    needs: [security-checks, terraform-validate]
+    if: >
+      (github.event_name == 'push' && github.ref == 'refs/heads/main') ||
+      (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main')
+    environment: aws-ci
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Configure AWS Credentials
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          aws-access-key-id: ${{ secrets.AWS_ACCESS_KEY_ID }}
+          aws-secret-access-key: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
+          aws-region: ${{ secrets.AWS_REGION }}
+
+      - name: Setup Terraform
+        uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: "1.10.5"
+
+      - name: Terraform Init
+        run: terraform init -input=false
+
+      - name: Terraform Plan
+        env:
+          TF_VAR_container_image: 000000000000.dkr.ecr.us-east-1.amazonaws.com/cloud-guardian-depi-2026-dev-app:ci
+          TF_VAR_acm_certificate_arn: ${{ vars.ACM_CERTIFICATE_ARN || 'arn:aws:acm:us-east-1:000000000000:certificate/00000000-0000-0000-0000-000000000000' }}
+        run: >-
+          terraform plan -input=false -no-color
+
+  deployment-config:
+    name: Validate Deployment Configuration
+    runs-on: ubuntu-latest
+    needs: [terraform-plan, application-tests]
+    if: >
+      (github.event_name == 'push' && github.ref == 'refs/heads/main') ||
+      (github.event_name == 'workflow_dispatch' && inputs.action == 'apply' && github.ref == 'refs/heads/main')
+    steps:
+      - name: Require ACM certificate for apply
+        env:
+          ACM_CERTIFICATE_ARN: ${{ vars.ACM_CERTIFICATE_ARN }}
+        run: |
+          if [ -z "$ACM_CERTIFICATE_ARN" ]; then
+            echo "::error::Set the repository variable ACM_CERTIFICATE_ARN to a valid us-east-1 ACM certificate ARN before applying."
+            exit 1
+          fi
+
+  # Create the repository before pushing the image. This targeted apply also
+  # creates only the KMS key dependency needed by the ECR repository.
+  terraform-bootstrap:
+    name: Terraform ECR Bootstrap
+    runs-on: ubuntu-latest
+    needs: [terraform-plan, application-tests, deployment-config]
+    if: >
+      (github.event_name == 'push' && github.ref == 'refs/heads/main') ||
+      (github.event_name == 'workflow_dispatch' && inputs.action == 'apply' && github.ref == 'refs/heads/main')
+    environment: aws-ci
+    env:
+      TF_VAR_container_image: 000000000000.dkr.ecr.us-east-1.amazonaws.com/cloud-guardian-depi-2026-dev-app:bootstrap
+      TF_VAR_acm_certificate_arn: ${{ vars.ACM_CERTIFICATE_ARN || 'arn:aws:acm:us-east-1:000000000000:certificate/00000000-0000-0000-0000-000000000000' }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Configure AWS Credentials
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          aws-access-key-id: ${{ secrets.AWS_ACCESS_KEY_ID }}
+          aws-secret-access-key: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
+          aws-region: ${{ secrets.AWS_REGION }}
+
+      - name: Setup Terraform
+        uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: "1.10.5"
+
+      - name: Terraform Init
+        run: terraform init -input=false
+
+      - name: Create ECR repository
+        run: terraform apply -input=false -auto-approve -target=aws_ecr_repository.app
+
+      - name: Export ECR repository URL
+        id: repository
+        run: |
+          repository_url="$(terraform output -raw ecr_repository_url)"
+          test -n "$repository_url"
+          echo "repository_url=$repository_url" >> "$GITHUB_OUTPUT"
+
+    outputs:
+      repository_url: ${{ steps.repository.outputs.repository_url }}
+
   # ==================== STAGE 1b: DOCKER BUILD & PUSH ====================
-  # Runs after the security scans. Builds the app image, scans it with
-  # Trivy, and pushes it to ECR only if the scan passes.
-  # ECR repo name matches the terraform output ecr_repository_url (ecr.tf).
+  # The image must be present in ECR before the full Terraform apply creates
+  # the ECS task definition and service.
   docker-build:
     name: Docker Build, Scan & Push to ECR
     runs-on: ubuntu-latest
-    needs: security-checks
-    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
-    env:
-      AWS_REGION: us-east-1
-      ECR_REPOSITORY: cloud-guardian-depi-2026-dev-app
+    needs: terraform-bootstrap
+    if: >
+      (github.event_name == 'push' && github.ref == 'refs/heads/main') ||
+      (github.event_name == 'workflow_dispatch' && inputs.action == 'apply' && github.ref == 'refs/heads/main')
+    environment: aws-ci
+    outputs:
+      image: ${{ steps.image-ref.outputs.image }}
     steps:
       - uses: actions/checkout@v4
 
@@ -82,72 +225,46 @@ jobs:
           aws-region: ${{ secrets.AWS_REGION }}
 
       - name: Login to Amazon ECR
-        id: login-ecr
         uses: aws-actions/amazon-ecr-login@v2
 
+      - name: Set image reference
+        id: image-ref
+        env:
+          REPOSITORY_URL: ${{ needs.terraform-bootstrap.outputs.repository_url }}
+          IMAGE_TAG: ${{ github.sha }}-${{ github.run_id }}-${{ github.run_attempt }}
+        run: echo "image=$REPOSITORY_URL:$IMAGE_TAG" >> "$GITHUB_OUTPUT"
+
       - name: Build Docker image
-        run: |
-          docker build -t ${{ steps.login-ecr.outputs.registry }}/${{ env.ECR_REPOSITORY }}:${{ github.sha }} src/app
+        env:
+          IMAGE: ${{ steps.image-ref.outputs.image }}
+        run: docker build -t "$IMAGE" src/app
 
       - name: Scan image with Trivy
         uses: aquasecurity/trivy-action@master
         with:
-          image-ref: ${{ steps.login-ecr.outputs.registry }}/${{ env.ECR_REPOSITORY }}:${{ github.sha }}
+          image-ref: ${{ steps.image-ref.outputs.image }}
           format: 'table'
           severity: 'CRITICAL,HIGH'
+          ignore-unfixed: true
           exit-code: '1'
 
       - name: Push image to ECR
-        run: |
-          docker push ${{ steps.login-ecr.outputs.registry }}/${{ env.ECR_REPOSITORY }}:${{ github.sha }}
-
-  # ==================== STAGE 2: TERRAFORM PLAN (CI) ====================
-  terraform-plan:
-    name: Terraform Validate & Plan
-    runs-on: ubuntu-latest
-    needs: security-checks
-    steps:
-      - uses: actions/checkout@v4
-
-      - name: Configure AWS Credentials
-        uses: aws-actions/configure-aws-credentials@v4
-        with:
-          aws-access-key-id: ${{ secrets.AWS_ACCESS_KEY_ID }}
-          aws-secret-access-key: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
-          aws-region: ${{ secrets.AWS_REGION }}
-
-      - name: Setup Terraform
-        uses: hashicorp/setup-terraform@v3
-        with:
-          terraform_version: "1.10.5"
-
-      - name: Terraform Format Check
-        run: terraform fmt -check -recursive
-        continue-on-error: true
-
-      - name: Terraform Init
-        run: |
-          rm backend.tf
-          terraform init
-      - name: Terraform Validate
-        run: terraform validate
-
-      - name: Terraform Plan
-        run: >-
-          terraform plan -no-color
-          -var="container_image=000000000000.dkr.ecr.us-east-1.amazonaws.com/cloud-guardian-depi-2026-dev-app:ci"
-          -var="acm_certificate_arn=arn:aws:acm:us-east-1:000000000000:certificate/00000000-0000-0000-0000-000000000000"
+        env:
+          IMAGE: ${{ steps.image-ref.outputs.image }}
+        run: docker push "$IMAGE"
 
   # ==================== STAGE 3: TERRAFORM DEPLOY (CD) ====================
-  terraform-deploy:
-    name: Terraform Apply / Destroy (CD)
+  terraform-apply:
+    name: Terraform Apply (CD)
     runs-on: ubuntu-latest
-    needs: terraform-plan
-    # Runs automatically after merging to main, or manually from Actions
+    needs: [terraform-plan, deployment-config, docker-build]
     if: >
       (github.event_name == 'push' && github.ref == 'refs/heads/main') ||
-      (github.event_name == 'workflow_dispatch' && (inputs.action == 'apply' || inputs.action == 'destroy'))
-    environment: production # So you can enable Manual Approval from GitHub settings
+      (github.event_name == 'workflow_dispatch' && inputs.action == 'apply' && github.ref == 'refs/heads/main')
+    environment: production
+    env:
+      TF_VAR_container_image: ${{ needs.docker-build.outputs.image }}
+      TF_VAR_acm_certificate_arn: ${{ vars.ACM_CERTIFICATE_ARN }}
     steps:
       - uses: actions/checkout@v4
 
@@ -164,26 +281,37 @@ jobs:
           terraform_version: "1.10.5"
 
       - name: Terraform Init
-        run: terraform init
+        run: terraform init -input=false
 
       - name: Terraform Apply
-        if: github.event_name == 'push' || inputs.action == 'apply'
-        run: terraform apply -auto-approve
+        run: terraform apply -input=false -auto-approve
 
-      - name: Terraform Destroy
-        if: github.event_name == 'workflow_dispatch' && inputs.action == 'destroy'
-        run: terraform destroy -auto-approve
-
-  # ==================== OPTIONAL: AI CODE REVIEW ====================
-  ai-code-review:
-    name: Optional AI Code Review
+  terraform-destroy:
+    name: Terraform Destroy (CD)
     runs-on: ubuntu-latest
-    if: github.event_name == 'pull_request' && contains(github.event.pull_request.labels.*.name, 'ai-review')
-    continue-on-error: true
+    needs: terraform-plan
+    if: github.event_name == 'workflow_dispatch' && inputs.action == 'destroy' && github.ref == 'refs/heads/main'
+    environment: production
+    env:
+      TF_VAR_container_image: 000000000000.dkr.ecr.us-east-1.amazonaws.com/cloud-guardian-depi-2026-dev-app:destroy
+      TF_VAR_acm_certificate_arn: ${{ vars.ACM_CERTIFICATE_ARN || 'arn:aws:acm:us-east-1:000000000000:certificate/00000000-0000-0000-0000-000000000000' }}
     steps:
       - uses: actions/checkout@v4
-      - name: Run Qodo PR-Agent
-        uses: qodo-ai/pr-agent@main
-        env:
-          OPENAI_KEY: ${{ secrets.OPENAI_API_KEY }}
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Configure AWS Credentials
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          aws-access-key-id: ${{ secrets.AWS_ACCESS_KEY_ID }}
+          aws-secret-access-key: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
+          aws-region: ${{ secrets.AWS_REGION }}
+
+      - name: Setup Terraform
+        uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: "1.10.5"
+
+      - name: Terraform Init
+        run: terraform init -input=false
+
+      - name: Terraform Destroy
+        run: terraform destroy -input=false -auto-approve

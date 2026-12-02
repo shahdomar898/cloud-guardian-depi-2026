@@ -9,15 +9,29 @@ resource "aws_security_group" "lambda" {
   description = "Lambda in private subnets"
   vpc_id      = aws_vpc.main.id
 
-  egress {
-    description = "HTTPS outbound"
-    from_port   = 443
-    to_port     = 443
-    protocol    = "tcp"
-    cidr_blocks = ["0.0.0.0/0"]
-  }
+  ingress = []
+  egress  = []
 
   tags = merge(var.common_tags, { Name = "${local.api_name}-lambda-sg" })
+}
+
+# Lambda reaches only interface endpoints and the S3 gateway endpoint.
+resource "aws_vpc_security_group_egress_rule" "lambda_https_to_endpoints" {
+  security_group_id            = aws_security_group.lambda.id
+  referenced_security_group_id = aws_security_group.vpc_endpoints.id
+  description                  = "HTTPS to VPC interface endpoints"
+  ip_protocol                  = "tcp"
+  from_port                    = 443
+  to_port                      = 443
+}
+
+resource "aws_vpc_security_group_egress_rule" "lambda_to_s3" {
+  security_group_id = aws_security_group.lambda.id
+  description       = "HTTPS to the S3 gateway endpoint"
+  ip_protocol       = "tcp"
+  from_port         = 443
+  to_port           = 443
+  prefix_list_id    = aws_vpc_endpoint.s3.prefix_list_id
 }
 
 # Lambda needs the CloudWatch Logs VPC endpoint (its SG only allows ECS today).
@@ -73,6 +87,11 @@ resource "aws_lambda_function" "api" {
   tracing_config { mode = "Active" }
 
   tags = merge(var.common_tags, { Name = "${local.api_name}-api" })
+
+  depends_on = [
+    aws_iam_role_policy.lambda,
+    aws_iam_role_policy_attachment.lambda_vpc
+  ]
 }
 
 # HTTP API + Cognito JWT authorizer.
