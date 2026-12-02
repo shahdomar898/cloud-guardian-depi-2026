@@ -131,7 +131,10 @@ jobs:
         run: terraform validate
 
       - name: Terraform Plan
-        run: terraform plan -no-color
+        run: >-
+          terraform plan -no-color
+          -var="container_image=000000000000.dkr.ecr.us-east-1.amazonaws.com/cloud-guardian-depi-2026-dev-app:ci"
+          -var="acm_certificate_arn=arn:aws:acm:us-east-1:000000000000:certificate/00000000-0000-0000-0000-000000000000"
 
   # ==================== STAGE 3: TERRAFORM DEPLOY (CD) ====================
   terraform-deploy:
