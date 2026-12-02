@@ -1,84 +1,63 @@
-﻿# Network Architecture
-## Secure Cloud Applications, DevOps & Compliance by Design
+# Network and Container Architecture
 
-### 1. Overview
-The network foundation provides an isolated AWS VPC for the application infrastructure.
-It separates public-facing components from private application workloads.
+## 1. Purpose and status
 
-### 2. VPC Configuration
+This document describes the Terraform design in `cgd-compined/`. It is not proof of deployment. Week 2 API resources were configured and tested separately; ECS/Fargate, ALB, and VPC endpoint resources must be treated as planned Terraform resources until verified in the target AWS account.
+
+## 2. VPC layout
 
 | Component | Configuration |
 |---|---|
-| AWS Region | us-east-1 |
-| VPC CIDR | 10.0.0.0/16 |
-| Availability Zones | us-east-1a, us-east-1b |
-| Public Subnets | 10.0.1.0/24, 10.0.2.0/24 |
-| Private Subnets | 10.0.11.0/24, 10.0.12.0/24 |
-| DNS Support | Enabled |
-| DNS Hostnames | Enabled |
+| Region | `us-east-1` |
+| VPC CIDR | `10.0.0.0/16` |
+| Availability Zones | `us-east-1a`, `us-east-1b` |
+| Public subnets | `10.0.1.0/24`, `10.0.2.0/24` |
+| Private subnets | `10.0.11.0/24`, `10.0.12.0/24` |
+| DNS support / hostnames | Enabled |
 
-### 3. Network Design
+The VPC has an Internet Gateway. Public subnets use a default route to it. Private subnets use a separate route table without a direct Internet Gateway route.
 
-- One VPC contains the project network.
-- Two public subnets are distributed across two Availability Zones.
-- Two private subnets are distributed across two Availability Zones.
-- An Internet Gateway is attached to the VPC.
-- Public subnets use a route table with a default route to the Internet Gateway.
-- Private subnets use a separate route table without a direct Internet Gateway route.
+## 3. Workload placement and traffic
 
-### 4. Workload Placement
+- Internet-facing ALB: public subnets, HTTPS on TCP 443.
+- ECS Fargate tasks: private subnets, with public IP assignment disabled.
+- ALB forwards HTTP to the application on TCP 8080.
+- ECS task security group accepts application traffic only from the ALB security group.
+- ALB security group accepts HTTPS from `0.0.0.0/0`; review this exposure against the intended audience and any edge/WAF design.
+- Target group health check defaults to `/health`, matching FastAPI.
 
-| Workload | Intended Placement |
-|---|---|
-| Application Load Balancer | Public subnets |
-| ECS Tasks | Private subnets |
+The ALB is mandatory in the current combined compute design. The former `enable_alb` switch was removed because the compute resources always referenced the ALB security group and listener.
 
-ECS Fargate is a proposed deployment assumption and must be confirmed by the team.
+## 4. Private AWS service connectivity
 
-### 5. Security Groups
+The combined configuration defines ECR API, ECR Docker, and CloudWatch Logs interface endpoints plus an S3 gateway endpoint. These support private image pulls and log delivery without a NAT Gateway.
 
-#### ALB Security Group
-- Allows inbound HTTPS traffic on TCP 443.
-- Allows outbound application traffic to the ECS security group.
-- Application traffic uses the configurable container port.
+The three interface endpoints can incur hourly and data-processing charges per enabled Availability Zone. The S3 gateway endpoint generally has no endpoint hourly charge, but normal service/data charges may apply. Confirm current regional pricing before deployment.
 
-#### ECS Tasks Security Group
-- Allows inbound application traffic only from the ALB security group.
-- Allows outbound HTTPS traffic on TCP 443.
+The ECS task security group permits outbound HTTPS. The endpoint security group accepts TCP 443 from ECS tasks. Endpoint policies are not customized and require review before production use.
 
-The current application port is 8080 as a placeholder. Confirm the actual port with the application team.
+## 5. IAM separation
 
-### 6. Routing and Connectivity
+- ECS task execution role: used by ECS/Fargate for ECR pulls and CloudWatch log delivery; attaches `AmazonECSTaskExecutionRolePolicy`.
+- ECS application task role: separate role assumed by the application task, with no permissions attached by default. Add only narrowly scoped permissions if the application later needs AWS APIs.
 
-Public subnet route:
-- 0.0.0.0/0 -> Internet Gateway
+Do not put application permissions on the execution role.
 
-Private subnet:
-- No direct Internet Gateway route.
-- NAT Gateway or VPC Endpoints are not included in this initial foundation.
+## 6. Container hardening
 
-A security-group egress rule alone does not provide internet connectivity. Private workloads will need an approved NAT Gateway or suitable VPC Endpoints if they require outbound access.
+The task definition sets UID/GID `10001:10001`, disables privileged mode, enables a read-only root filesystem, drops Linux capabilities, and defines an ECS health check against `/health`. Verify these settings in a runtime deployment test before considering them operationally proven.
 
-### 7. Cost and Security Decisions
+## 7. Deferred controls and costs
 
-- NAT Gateways are intentionally excluded pending team approval because they incur ongoing charges.
-- VPC Flow Logs are deferred pending logging architecture, IAM permissions, and cost approval.
-- Interface VPC Endpoints are deferred until required AWS services are identified.
-- AWS WAF configuration should be coordinated with the security workstream.
-- No custom Network ACLs are introduced; Security Groups provide the initial workload-level controls.
+- No NAT Gateway is defined.
+- VPC Flow Logs, GuardDuty, Security Hub, AWS Config, WAF/CloudFront, customer-managed KMS keys, and endpoint policies are not provisioned here.
+- Interface endpoints, ALB, Fargate, CloudWatch Logs, and data transfer may incur charges.
+- No database is defined; database backup/network controls are out of scope until one is introduced.
 
-### 8. Assumptions Requiring Team Confirmation
+## 8. Deployment ownership and Terraform state
 
-1. Whether the application will use an Application Load Balancer.
-2. Whether ECS will use Fargate or EC2 launch type.
-3. The actual application container port.
-4. Whether private workloads require NAT Gateway or VPC Endpoints.
-5. Whether database resources require a dedicated Security Group.
+Root-level `network*.tf` files duplicate network resources in `cgd-compined/`. `cgd-compined/` is the intended combined root; do not deploy both.
 
-### 9. Ownership and Deployment
+Both backend files currently reference the same S3 bucket/key. The backend uses native S3 lockfile locking (`use_lockfile = true`), not DynamoDB. Before remote initialization or deployment, the infrastructure owner must verify bucket access, object/versioning state, lockfile permissions, state contents, and ownership of manually created resources. An access-denied response does not establish that the state object is absent.
 
-This directory contains the Network workstream Terraform configuration.
-The team member prepares and reviews the configuration and submits a Pull Request.
-
-Shared backend configuration and AWS deployment are controlled by the team leader.
-Do not run terraform apply as a team member.
+No apply, state migration, import, or destructive action is authorized by this document.

@@ -3,3 +3,33 @@
 *.tfstate.*
 *.tfplan
 crash.log
+
+# Environment files and secrets
+.env
+.env.*
+!.env.example
+.aws/
+credentials
+*.pem
+*.key
+*.p12
+*.pfx
+
+# Terraform local and backup files
+.terraform.lock.hcl.backup
+*.tfstate.backup
+crash.*
+terraform.rc
+.terraformrc
+# Python
+__pycache__/
+*.py[cod]
+*.pyo
+
+# Python test and environment files
+.pytest_cache/
+.venv/
+venv/
+# Generated Trivy reports
+trivy-report*.json
+trivy-image-report.json

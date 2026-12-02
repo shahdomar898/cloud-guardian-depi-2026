@@ -76,9 +76,3 @@ variable "container_app_port" {
   type        = number
   default     = 8080
 }
-
-variable "enable_alb" {
-  description = "Whether the application will use an Application Load Balancer"
-  type        = bool
-  default     = true
-}

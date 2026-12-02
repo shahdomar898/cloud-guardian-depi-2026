@@ -1,0 +1,195 @@
+name: Cloud Guardian Security Pipeline
+
+on:
+  push:
+    branches:
+      - "**"
+  pull_request:
+    branches:
+      - main
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  terraform-validation:
+    name: Terraform Format and Validation
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Terraform
+        uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: "1.16.5"
+          terraform_wrapper: false
+
+      - name: Check Terraform formatting
+        run: terraform fmt -check -recursive
+
+      - name: Initialize root configuration without backend
+        run: terraform -chdir=. init -backend=false -input=false
+
+      - name: Validate root configuration
+        run: terraform -chdir=. validate
+
+      - name: Initialize combined configuration without backend
+        run: terraform -chdir=cgd-compined init -backend=false -input=false
+
+      - name: Validate combined configuration
+        run: terraform -chdir=cgd-compined validate
+
+  infrastructure-security:
+    name: Terraform Security Scan
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install Checkov
+        run: |
+          python -m pip install --upgrade pip
+          pip install checkov
+
+      - name: Scan Terraform configurations
+        run: checkov -d . --framework terraform --soft-fail
+
+  secret-scanning:
+    name: Secret Scanning
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout full repository history
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Run Gitleaks
+        uses: gitleaks/gitleaks-action@v2
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+  sast:
+    name: Static Application Security Testing
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install Semgrep
+        run: |
+          python -m pip install --upgrade pip
+          pip install semgrep
+
+      - name: Scan source code
+        run: semgrep scan --config p/default --severity ERROR --metrics=off .
+
+  backend-tests:
+    name: Backend Unit Tests
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Run backend unit tests
+        run: python -m unittest discover -s backend -p "test_*.py" -v
+
+  container-tests:
+    name: Container API Unit Tests
+    runs-on: ubuntu-24.04
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install application test dependencies
+        run: python -m pip install -r requirements-dev.txt
+
+      - name: Run container API tests
+        run: python -m unittest discover -s tests -p "test_*.py" -v
+
+  container-security:
+    name: Docker Build and Trivy Security Scan
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Build container image
+        run: |
+          docker build --pull \
+            --tag cloud-guardian-api:${{ github.sha }} \
+            .
+
+      - name: Generate complete Trivy report
+        uses: aquasecurity/trivy-action@v0.36.0
+        with:
+          image-ref: cloud-guardian-api:${{ github.sha }}
+          format: json
+          output: trivy-image-report.json
+          exit-code: "0"
+          scanners: vuln,secret
+          trivyignores: .trivyignore.yaml
+          timeout: 15m
+
+      - name: Enforce fixable High and Critical vulnerability gate
+        uses: aquasecurity/trivy-action@v0.36.0
+        with:
+          image-ref: cloud-guardian-api:${{ github.sha }}
+          format: table
+          exit-code: "1"
+          ignore-unfixed: true
+          vuln-type: os,library
+          severity: HIGH,CRITICAL
+          scanners: vuln
+          trivyignores: .trivyignore.yaml
+          timeout: 15m
+          skip-setup-trivy: true
+
+      - name: Enforce Container Secret Scan
+        uses: aquasecurity/trivy-action@v0.36.0
+        with:
+          image-ref: cloud-guardian-api:${{ github.sha }}
+          format: table
+          exit-code: "1"
+          scanners: secret
+          timeout: 15m
+          skip-setup-trivy: true
+
+      - name: Upload complete Trivy report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: trivy-container-report-${{ github.run_id }}
+          path: trivy-image-report.json
+          if-no-files-found: warn
+          retention-days: 14

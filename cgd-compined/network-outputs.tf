@@ -40,7 +40,7 @@ output "availability_zones" {
 
 output "alb_security_group_id" {
   description = "Security Group ID for the Application Load Balancer"
-  value       = var.enable_alb ? aws_security_group.alb[0].id : null
+  value       = aws_security_group.alb.id
 }
 
 output "ecs_tasks_security_group_id" {

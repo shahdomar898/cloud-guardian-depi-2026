@@ -93,7 +93,6 @@ resource "aws_route_table_association" "private" {
 # ==========================================
 
 resource "aws_security_group" "alb" {
-  count = var.enable_alb ? 1 : 0
 
   name        = "${var.project_name}-${var.environment}-alb-sg"
   description = "Security group for the Application Load Balancer"
@@ -110,9 +109,8 @@ resource "aws_security_group" "alb" {
 
 # Allow HTTPS traffic from the Internet to ALB
 resource "aws_vpc_security_group_ingress_rule" "alb_https" {
-  count = var.enable_alb ? 1 : 0
 
-  security_group_id = aws_security_group.alb[0].id
+  security_group_id = aws_security_group.alb.id
   description       = "Allow HTTPS from the Internet"
 
   ip_protocol = "tcp"
@@ -123,9 +121,8 @@ resource "aws_vpc_security_group_ingress_rule" "alb_https" {
 
 # Allow ALB to communicate with ECS Tasks
 resource "aws_vpc_security_group_egress_rule" "alb_to_ecs" {
-  count = var.enable_alb ? 1 : 0
 
-  security_group_id            = aws_security_group.alb[0].id
+  security_group_id            = aws_security_group.alb.id
   referenced_security_group_id = aws_security_group.ecs_tasks.id
   description                  = "Allow traffic from ALB to ECS tasks"
 
@@ -154,10 +151,9 @@ resource "aws_security_group" "ecs_tasks" {
 
 # Allow application traffic only from ALB
 resource "aws_vpc_security_group_ingress_rule" "ecs_from_alb" {
-  count = var.enable_alb ? 1 : 0
 
   security_group_id            = aws_security_group.ecs_tasks.id
-  referenced_security_group_id = aws_security_group.alb[0].id
+  referenced_security_group_id = aws_security_group.alb.id
   description                  = "Allow application traffic only from ALB"
 
   ip_protocol = "tcp"

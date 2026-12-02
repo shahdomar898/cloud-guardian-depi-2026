@@ -4,7 +4,7 @@
 # ==========================================
 
 locals {
-  compute_name = "${var.project_name}-${var.environment}"
+  compute_name   = "${var.project_name}-${var.environment}"
   container_name = "${local.compute_name}-app"
 }
 
@@ -45,6 +45,25 @@ resource "aws_iam_role_policy_attachment" "ecs_task_execution" {
   policy_arn = "arn:aws:iam::aws:policy/service-role/AmazonECSTaskExecutionRolePolicy"
 }
 
+# Application task role is separate from the execution role.
+# It has no permissions until the application has a documented AWS API requirement.
+resource "aws_iam_role" "ecs_task" {
+  name = "${local.compute_name}-ecs-task-role"
+
+  assume_role_policy = jsonencode({
+    Version = "2012-10-17"
+    Statement = [{
+      Effect    = "Allow"
+      Principal = { Service = "ecs-tasks.amazonaws.com" }
+      Action    = "sts:AssumeRole"
+    }]
+  })
+
+  tags = merge(var.common_tags, {
+    Component = "Compute"
+  })
+}
+
 # ECS cluster
 resource "aws_ecs_cluster" "app" {
   name = "${local.compute_name}-cluster"
@@ -60,7 +79,7 @@ resource "aws_lb" "app" {
   name               = substr("${local.compute_name}-alb", 0, 32)
   internal           = false
   load_balancer_type = "application"
-  security_groups    = [aws_security_group.alb[0].id]
+  security_groups    = [aws_security_group.alb.id]
   subnets            = aws_subnet.public[*].id
 
   depends_on = [aws_internet_gateway.main]
@@ -116,12 +135,32 @@ resource "aws_ecs_task_definition" "app" {
   cpu                      = var.container_cpu
   memory                   = var.container_memory
   execution_role_arn       = aws_iam_role.ecs_task_execution.arn
+  task_role_arn            = aws_iam_role.ecs_task.arn
 
   container_definitions = jsonencode([
     {
-      name      = local.container_name
-      image     = var.container_image
-      essential = true
+      name                   = local.container_name
+      image                  = var.container_image
+      essential              = true
+      user                   = "10001:10001"
+      readonlyRootFilesystem = true
+
+      healthCheck = {
+        command = [
+          "CMD-SHELL",
+          "python -c \"import urllib.request; urllib.request.urlopen('http://127.0.0.1:${var.container_app_port}${var.health_check_path}', timeout=3)\" || exit 1"
+        ]
+        interval    = 30
+        timeout     = 5
+        retries     = 3
+        startPeriod = 10
+      }
+
+      linuxParameters = {
+        capabilities = {
+          drop = ["ALL"]
+        }
+      }
 
       portMappings = [{
         name          = "http"
@@ -160,11 +199,11 @@ data "aws_region" "current" {}
 
 # ECS service runs tasks in private subnets. Tasks do not receive public IPs.
 resource "aws_ecs_service" "app" {
-  name            = "${local.compute_name}-service"
-  cluster         = aws_ecs_cluster.app.id
-  task_definition = aws_ecs_task_definition.app.arn
-  desired_count   = var.desired_count
-  launch_type     = "FARGATE"
+  name             = "${local.compute_name}-service"
+  cluster          = aws_ecs_cluster.app.id
+  task_definition  = aws_ecs_task_definition.app.arn
+  desired_count    = var.desired_count
+  launch_type      = "FARGATE"
   platform_version = "LATEST"
 
   deployment_minimum_healthy_percent = 100
