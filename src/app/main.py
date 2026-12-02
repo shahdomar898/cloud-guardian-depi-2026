@@ -62,8 +62,8 @@ def db_check():
         cur.fetchone()
         conn.close()
         return {"db": "ok"}
-    except Exception as exc:  # noqa: BLE001 - report the failure as JSON
-        return {"db": "error", "detail": str(exc)}
+    except Exception:  # noqa: BLE001 - report the failure as JSON
+        return {"db": "error", "detail": "Database check failed"}
 
 
 # Serves static/index.html at "/". Must stay last: a "/" mount matches

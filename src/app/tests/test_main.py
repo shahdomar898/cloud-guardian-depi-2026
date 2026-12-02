@@ -3,6 +3,7 @@
 import sys
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
@@ -28,6 +29,13 @@ class TestMain(unittest.TestCase):
         res = client.get("/db-check")
         self.assertEqual(res.status_code, 200)
         self.assertIn("db", res.json())
+
+    def test_db_check_hides_exception_details(self):
+        with patch("main._creds", side_effect=RuntimeError("sensitive details")):
+            res = client.get("/db-check")
+
+        self.assertEqual(res.json()["detail"], "Database check failed")
+        self.assertNotIn("sensitive details", res.text)
 
 
 if __name__ == "__main__":
