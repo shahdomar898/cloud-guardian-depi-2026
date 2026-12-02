@@ -6,7 +6,6 @@ terraform {
 
     key          = "project/terraform.tfstate"
     region       = "us-east-1"
-    profile      = "depi-team-n"
     encrypt      = true
     use_lockfile = true
   }
@@ -21,8 +20,6 @@ terraform {
 
 provider "aws" {
   region  = "us-east-1"
-  profile = "depi-team-n"
-
   default_tags {
     tags = {
       Project   = "depi-team-n"

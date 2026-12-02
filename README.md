@@ -28,6 +28,9 @@ This is the combined configuration of two workstreams:
 ## Get started
 
 ```bash
+# Select the AWS CLI profile used for local runs
+export AWS_PROFILE=depi-team-n
+
 # 1. Initialise (installs providers; skips backend configuration)
 terraform init -backend=false
 
