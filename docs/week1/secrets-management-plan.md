@@ -69,11 +69,12 @@ valid placeholder if it is unset.
 
 ## 4. Terraform state
 
-The state backend is an S3 bucket (`cloud-guardian-depi-2026ii`) with
-encryption on and S3 lock-file locking enabled (`backend.tf`). The state
-file contains the generated DB password, so the bucket must stay private and
-only the team leader's AWS profile (`depi-team-n`) should have access to it.
-Never commit a `.tfstate` file.
+The state backend is an S3 bucket (`cloud-guardian-depi-2026ii`) in
+`eu-north-1` with encryption on and S3 lock-file locking enabled (`backend.tf`).
+Deployed AWS resources remain in `us-east-1`. The state file contains the
+generated DB password, so the bucket must stay private and only the team
+leader's AWS profile (`depi-team-n`) should have access to it. Never commit a
+`.tfstate` file.
 
 ## 5. What to do if a secret leaks
 

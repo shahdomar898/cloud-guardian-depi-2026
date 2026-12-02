@@ -3,7 +3,7 @@ terraform {
     bucket = "cloud-guardian-depi-2026ii"
 
     key          = "project/terraform.tfstate"
-    region       = "us-east-1"
+    region       = "eu-north-1"
     encrypt      = true
     use_lockfile = true
   }

@@ -60,7 +60,9 @@ This is the combined configuration of two workstreams:
 
 - Terraform **>= 1.10** (v1.17.2 recommended)
 - AWS credentials / AWS CLI profile (`depi-team-n`) with permission to manage the resources
-- An S3 bucket (`cloud-guardian-depi-2026ii`) for the Terraform state backend; Terraform uses S3 lock files
+- An S3 bucket (`cloud-guardian-depi-2026ii`) in `eu-north-1` for the
+  Terraform state backend; deployed AWS resources remain in `us-east-1`.
+  Terraform uses S3 lock files.
 
 ## Get started
 
