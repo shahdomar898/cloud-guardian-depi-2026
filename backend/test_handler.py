@@ -17,14 +17,29 @@ def _event(route, groups=None, body=None):
     return event
 
 
+def _rest_event(method, path, groups=None, body=None):
+    event = {"httpMethod": method, "resource": path, "path": path, "body": body}
+    if groups is not None:
+        event["requestContext"] = {"authorizer": {"claims": {"cognito:groups": groups}}}
+    return event
+
+
 class TestHandler(unittest.TestCase):
     def test_health_is_public(self):
         res = handler.lambda_handler(_event("GET /health"))
         self.assertEqual(res["statusCode"], 200)
 
+    def test_rest_api_gateway_events_keep_health_public(self):
+        res = handler.lambda_handler(_rest_event("GET", "/health"))
+        self.assertEqual(res["statusCode"], 200)
+
     def test_protected_route_without_token_is_401(self):
         res = handler.lambda_handler(_event("GET /secure"))
         self.assertEqual(res["statusCode"], 401)
+
+    def test_rest_api_gateway_cognito_claims_are_used(self):
+        res = handler.lambda_handler(_rest_event("GET", "/secure", "[viewer]"))
+        self.assertEqual(res["statusCode"], 200)
 
     def test_viewer_cannot_access_admin(self):
         res = handler.lambda_handler(_event("GET /admin", ["viewer"]))
@@ -37,6 +52,12 @@ class TestHandler(unittest.TestCase):
         res = handler.lambda_handler(
             _event("POST /secure", ["admin"], '{"q": "SELECT * FROM users"}')
         )
+        self.assertEqual(res["statusCode"], 400)
+
+    def test_rest_api_gateway_query_parameters_are_checked(self):
+        event = _rest_event("GET", "/secure", ["admin"])
+        event["queryStringParameters"] = {"q": "SELECT * FROM users"}
+        res = handler.lambda_handler(event)
         self.assertEqual(res["statusCode"], 400)
 
     def test_s3_save_errors_are_not_silently_discarded(self):

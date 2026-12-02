@@ -20,7 +20,7 @@ This is the combined configuration of two workstreams:
 | `backend.tf` | S3 backend + provider requirements |
 | `security.tf` | One KMS key, Cognito user pool + client + groups, WAF ACLs, Secrets Manager DB secret, Lambda + ECS task roles |
 | `storage.tf` | App + logs S3 buckets, RDS PostgreSQL Multi-AZ, DB subnet group, RDS security group |
-| `api.tf` | HTTP API + Cognito JWT authorizer, Lambda (X-Ray Active), WAF association |
+| `api.tf` | REST API + Cognito authorizer, Lambda (X-Ray Active), WAF association |
 | `ecr.tf` | ECR repository (scan on push, immutable tags) |
 | `monitoring.tf` | CloudTrail, CloudWatch dashboard, 3 alarms, VPC Flow Logs |
 | `compliance.tf` | 8 managed AWS Config rules, AWS Backup vault + daily RDS plan |
@@ -51,10 +51,9 @@ This is the combined configuration of two workstreams:
   and Lambda security groups.
 - **CloudTrail and Config** watch everything and write to the logs bucket;
   **Backup** protects RDS daily (RPO 24h / RTO 4h).
-- **X-Ray** is `Active` on Lambda; the HTTP API stage has no X-Ray setting
-  in the Terraform AWS provider (verified in the provider schema), so API
-  tracing comes from Lambda segments plus the API access logs. There is no
-  X-Ray daemon on ECS (see `docs/run-order.md`).
+- **X-Ray** is `Active` on Lambda; API Gateway stage tracing is not enabled.
+  API access logs are enabled, and there is no X-Ray daemon on ECS (see
+  `docs/run-order.md`).
 
 ## Prerequisites
 
