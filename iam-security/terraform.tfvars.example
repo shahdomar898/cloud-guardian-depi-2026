@@ -1,0 +1,21 @@
+aws_region              = "us-east-1"
+project_resource_prefix = "cloud-guardian-depi-2026-dev"
+# Existing project Cognito pool; keep empty only if not deployed in this environment.
+cognito_user_pool_id = "" # Optional: set the actual pool ID after deployment
+
+# Replace with your real team mailbox.
+alert_email = "cloud-guardian-team@example.com"
+monthly_budget_usd = 25
+
+
+# REQUIRED: exact IAM user or IAM role ARN of the emergency-access holder.
+# Example format only; replace with the real trusted principal ARN.
+breakglass_trusted_principal_arn = "arn:aws:iam::123456789012:role/CloudGuardianEmergencyHolder"
+
+# Account-wide / singleton controls are deliberately disabled by default.
+# Enable only after confirming the account owner approves and no existing resource conflicts.
+enable_account_s3_public_access_block = false
+enable_guardduty                    = false
+enable_access_analyzer              = false
+manage_account_password_policy      = false
+enable_budget_alert                 = false
