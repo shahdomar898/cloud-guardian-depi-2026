@@ -1,0 +1,601 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Cloud Guardian — Compliance Dashboard</title>
+<style>
+  :root {
+    --bg: #0b0f1a; --panel: #131a2a; --panel2: #0f1524; --line: #1e2a44;
+    --text: #e5e7eb; --muted: #8b98b4; --cyan: #22d3ee; --green: #22c55e;
+    --amber: #f59e0b; --red: #ef4444; --purple: #a855f7;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text);
+         font-family: system-ui, -apple-system, sans-serif; font-size: 14px; }
+  .shell { display: flex; min-height: 100vh; }
+  /* Sidebar — two modules only */
+  .side { width: 220px; background: var(--panel2); border-right: 1px solid var(--line);
+          padding: 1rem .6rem; flex-shrink: 0; }
+  .brand { color: var(--cyan); font-weight: 700; font-size: 1.1rem; padding: .2rem .6rem 1rem; }
+  .side a { display: block; color: var(--muted); text-decoration: none;
+            padding: .5rem .6rem; border-radius: 6px; cursor: pointer; }
+  .side a:hover { color: var(--text); background: var(--panel); }
+  .side a.active { color: var(--green); background: var(--panel); border-left: 3px solid var(--green); }
+  .side small { display: block; color: var(--muted); padding: .2rem .6rem 1rem; font-size: .8rem; }
+  /* Main */
+  .main { flex: 1; padding: 1rem 1.4rem 2rem; min-width: 0; }
+  .top { display: flex; gap: 1rem; align-items: center; color: var(--muted);
+         border-bottom: 1px solid var(--line); padding-bottom: .8rem; }
+  .top b { color: var(--text); }
+  .top .spacer { flex: 1; }
+  .pill { border: 1px solid var(--line); border-radius: 999px; padding: .2rem .7rem; font-size: .8rem; }
+  .pill.ok { color: var(--green); border-color: var(--green); }
+  .pill.warn { color: var(--amber); border-color: var(--amber); }
+  h1 { font-size: 1.3rem; margin: 1.2rem 0 .2rem; }
+  .sub { color: var(--muted); margin: 0 0 1rem; }
+  .actions { float: right; display: flex; gap: .5rem; }
+  button { background: var(--cyan); color: #06202a; border: 0; border-radius: 6px;
+           padding: .5rem .9rem; font-weight: 600; cursor: pointer; }
+  button.ghost { background: var(--panel); color: var(--text); border: 1px solid var(--line); }
+  button:disabled { opacity: .5; cursor: wait; }
+  .view { display: none; }
+  .view.active { display: block; }
+  /* Score + cards */
+  .score { background: linear-gradient(90deg, #0f2a33, var(--panel)); border: 1px solid var(--line);
+           border-radius: 10px; padding: 1.2rem; display: flex; align-items: center; gap: 2rem; }
+  .score .num { font-size: 2.6rem; font-weight: 800; color: var(--green); }
+  .score .lbl { color: var(--muted); }
+  .ring { margin-left: auto; }
+  .cards { display: grid; grid-template-columns: repeat(3, 1fr); gap: 1rem; margin-top: 1rem; }
+  .kpis { display: grid; grid-template-columns: repeat(4, 1fr); gap: 1rem; margin-top: 1rem; }
+  .card { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 1rem; }
+  .card.clickable { cursor: pointer; }
+  .card.clickable:hover { border-color: var(--cyan); }
+  .card h3 { margin: .2rem 0 .6rem; text-align: center; }
+  .card .pct { font-size: 1.6rem; font-weight: 700; text-align: center; }
+  .card .big { font-size: 1.8rem; font-weight: 800; text-align: center; }
+  .card .cap { color: var(--muted); text-align: center; font-size: .85rem; }
+  .bar { height: 6px; background: #1e2a44; border-radius: 3px; margin: .7rem 0 .4rem; overflow: hidden; }
+  .bar i { display: block; height: 100%; background: var(--green); }
+  .badge { display: inline-block; font-size: .7rem; font-weight: 700; color: #3a2a00;
+           background: var(--amber); border-radius: 4px; padding: .1rem .4rem; }
+  .badge.done { color: #06281a; background: var(--green); }
+  .badge.bad { color: #fff; background: var(--red); }
+  .badge.mid { color: #3a2a00; background: var(--amber); }
+  .badge.low { color: #e5e7eb; background: #334155; }
+  .card small { color: var(--muted); display: block; text-align: center; }
+  /* Boxes, tables, lists */
+  .grid { display: grid; grid-template-columns: 2fr 1fr; gap: 1rem; margin-top: 1rem; }
+  .box { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 1rem; margin-top: 1rem; }
+  .box h2 { font-size: 1rem; margin: 0 0 .8rem; }
+  .box h2 .count { float: right; background: var(--amber); color: #3a2a00;
+                   font-size: .75rem; border-radius: 999px; padding: .1rem .5rem; }
+  ul { list-style: none; padding: 0; margin: 0; }
+  li { border-bottom: 1px solid var(--line); padding: .5rem 0; }
+  li:last-child { border-bottom: 0; }
+  li small { color: var(--muted); display: block; margin-top: .2rem; }
+  li.clickable { cursor: pointer; }
+  li.clickable:hover { color: var(--cyan); }
+  .note { color: var(--muted); font-size: .85rem; margin-top: 1rem; }
+  table { width: 100%; border-collapse: collapse; margin-top: 1rem; }
+  th, td { text-align: left; padding: .45rem .4rem; border-bottom: 1px solid var(--line); }
+  th { color: var(--muted); font-size: .8rem; }
+  tr.clickable { cursor: pointer; }
+  tr.clickable:hover td { color: var(--cyan); }
+  .st-ok { color: var(--green); } .st-gap { color: var(--amber); } .st-alarm { color: var(--red); }
+  input, select { background: var(--panel2); color: var(--text); border: 1px solid var(--line);
+                  border-radius: 6px; padding: .45rem .6rem; margin-right: .5rem; }
+  .chips { margin: .5rem 0 1rem; }
+  .chip { display: inline-block; padding: .3rem .8rem; margin-right: .4rem; border-radius: 999px;
+          border: 1px solid var(--line); cursor: pointer; color: var(--muted); }
+  .chip.active { color: var(--text); border-color: var(--cyan); background: var(--panel2); }
+  /* Charts */
+  .chart-row { display: flex; align-items: center; gap: .6rem; margin: .45rem 0; cursor: pointer; }
+  .chart-row:hover .chart-lbl { color: var(--cyan); }
+  .chart-lbl { width: 130px; color: var(--muted); font-size: .85rem; }
+  .chart-track { flex: 1; height: 14px; background: #1e2a44; border-radius: 4px; overflow: hidden; }
+  .chart-track i { display: block; height: 100%; }
+  .chart-val { width: 34px; text-align: right; font-weight: 700; }
+  /* Drawer */
+  .backdrop { position: fixed; inset: 0; background: rgba(0,0,0,.5); display: none; z-index: 40; }
+  .backdrop.open { display: block; }
+  .drawer { position: fixed; top: 0; right: 0; bottom: 0; width: 380px; max-width: 92vw;
+            background: var(--panel2); border-left: 1px solid var(--line); z-index: 50;
+            padding: 1.2rem; overflow-y: auto; transform: translateX(100%); transition: transform .2s; }
+  .drawer.open { transform: translateX(0); }
+  .drawer h2 { margin: .2rem 0 1rem; font-size: 1.05rem; }
+  .drawer .x { float: right; background: var(--panel); color: var(--text); }
+  .kv { display: grid; grid-template-columns: 110px 1fr; gap: .4rem .8rem; margin: .8rem 0; font-size: .9rem; }
+  .kv b { color: var(--muted); font-weight: 600; }
+  .drawer .actions-row { display: flex; flex-wrap: wrap; gap: .5rem; margin-top: 1rem; }
+  @media (max-width: 800px) { .cards, .kpis, .grid { grid-template-columns: 1fr; } .side { display: none; } }
+</style>
+</head>
+<body>
+<div class="shell">
+  <nav class="side">
+    <div class="brand">Cloud Guardian</div>
+    <a data-view="monitoring">Monitoring &amp; Compliance</a>
+    <small>Score, controls, alarms, backup, analytics</small>
+    <a data-view="security">Security</a>
+    <small>Findings engine + SNS alerts</small>
+  </nav>
+  <div class="main">
+    <div class="top">
+      <b>Compliance Dashboard</b>
+      <span class="pill warn" id="pill">SAMPLE</span>
+      <div class="spacer"></div>
+      <span id="updated"></span>
+    </div>
+    <div class="actions">
+      <button id="btn-scan">Run Scan</button>
+      <button class="ghost" id="btn-report">Export Report</button>
+      <button class="ghost" id="btn-notify">Send test notification</button>
+      <label class="note" style="align-self:center"><input type="checkbox" id="auto-scan" checked> Auto-scan every 5 min</label>
+      <span id="notify-result" class="note"></span>
+    </div>
+
+    <!-- Module 1: Monitoring & Compliance -->
+    <section class="view" id="view-monitoring">
+      <h1>Monitoring &amp; Compliance</h1>
+      <p class="sub">Live alarms, backup and the 18-control compliance matrix — everything the project is graded on, in one place.</p>
+
+      <div class="score">
+        <div>
+          <div class="num" id="score-num">–</div>
+          <div class="lbl">Overall Compliance Score</div>
+        </div>
+        <div class="lbl" id="score-note"></div>
+        <svg class="ring" width="120" height="120" viewBox="0 0 120 120">
+          <circle cx="60" cy="60" r="54" fill="none" stroke="#1e2a44" stroke-width="10"/>
+          <circle id="score-ring" cx="60" cy="60" r="54" fill="none" stroke="#22c55e" stroke-width="10"
+                  stroke-linecap="round" stroke-dasharray="339.3" stroke-dashoffset="339.3"
+                  transform="rotate(-90 60 60)"/>
+        </svg>
+      </div>
+
+      <div class="kpis" id="kpis"></div>
+      <div class="cards" id="framework-cards"></div>
+
+      <div class="box" id="compliance-box">
+        <h2>Compliance Matrix <span class="count" id="controls-count"></span></h2>
+        <div class="chips" id="comp-chips">
+          <span class="chip active" data-status="">All</span>
+          <span class="chip" data-status="Implemented">Implemented</span>
+          <span class="chip" data-status="Not met">Not met</span>
+        </div>
+        <select id="comp-framework">
+          <option value="">All frameworks</option>
+          <option>GDPR</option>
+          <option>PCI-DSS</option>
+          <option>HIPAA</option>
+        </select>
+        <input id="comp-search" type="text" placeholder="Search controls…">
+        <table>
+          <thead><tr><th>Control</th><th>Frameworks</th><th>Status</th></tr></thead>
+          <tbody id="controls-body"></tbody>
+        </table>
+      </div>
+
+      <div class="grid">
+        <div class="box" id="alarms-box">
+          <h2>CloudWatch Alarms <span class="count" id="alarms-count"></span></h2>
+          <ul id="alarms-list"></ul>
+          <p class="note">Any alarm in ALARM state mails the admin through the SNS alerts topic, and shows up as a HIGH finding in the Security module.</p>
+          <h3 style="font-size:.9rem;color:var(--muted)">SNS notifications</h3>
+          <ul id="notify-list"></ul>
+        </div>
+        <div class="box" id="backup-box">
+          <h2>Backup &amp; DR</h2>
+          <p id="backup-plan"></p>
+          <ul id="backup-jobs"></ul>
+        </div>
+      </div>
+
+      <div class="box" id="dr-box">
+        <h2>Backup &amp; DR runbook</h2>
+        <p><b>What the backup does:</b> AWS Backup takes the RDS database every day at 05:00 UTC, keeps it 7 days, encrypted with the project KMS key. RPO 24h (at most one day of data can be lost), RTO 4h (the database is back within four hours). S3 objects are protected by versioning, and the Terraform state bucket is versioned too.</p>
+        <ul>
+          <li><b>If the RDS instance fails or data is lost:</b> restore the latest recovery point — AWS Backup console → vault → recovery point → Restore. It creates a new DB instance; point the app at the new endpoint and check GET /db-check returns {"db": "ok"}.</li>
+          <li><b>If an S3 object is deleted by mistake:</b> restore the previous version from S3 versioning — minutes.</li>
+          <li><b>If a backup job fails:</b> the backup-failed alarm mails the admin through SNS, and it shows up here as a HIGH finding — run an on-demand backup from the AWS Backup console.</li>
+          <li><b>If a whole region goes down:</b> rebuild from Terraform in another region and restore RDS from a copied snapshot — manual, hours. No cross-region backup copy is configured.</li>
+        </ul>
+      </div>
+
+      <div class="box" id="analytics-box">
+        <h2>Analytics</h2>
+        <h3 style="font-size:.9rem;color:var(--muted)">Controls by status</h3>
+        <div id="chart-status"></div>
+        <h3 style="font-size:.9rem;color:var(--muted)">Findings by severity</h3>
+        <div id="chart-severity"></div>
+        <h3 style="font-size:.9rem;color:var(--muted)">Alarms by state</h3>
+        <div id="chart-alarms"></div>
+      </div>
+    </section>
+
+    <!-- Module 2: Security -->
+    <section class="view" id="view-security">
+      <h1>Security</h1>
+      <p class="sub">The dashboard's own findings engine: it checks the live AWS state — Config rules, alarms in ALARM, failed backups — plus three checks grounded in the Terraform code, and flags what needs fixing. No extra service needed.</p>
+
+      <div class="kpis" id="sev-cards"></div>
+      <div class="box">
+        <h2>Findings <span class="count" id="findings-count"></span></h2>
+        <button id="btn-notify-findings">Send HIGH / CRITICAL findings to admin (SNS)</button>
+        <span id="findings-notify-result" class="note"></span>
+        <div class="chips" id="sev-chips" style="margin-top:1rem">
+          <span class="chip active" data-sev="">All severities</span>
+          <span class="chip" data-sev="CRITICAL">CRITICAL</span>
+          <span class="chip" data-sev="HIGH">HIGH</span>
+          <span class="chip" data-sev="MEDIUM">MEDIUM</span>
+          <span class="chip" data-sev="LOW">LOW</span>
+        </div>
+        <table>
+          <thead><tr><th>Severity</th><th>Title</th><th>Resource</th><th>Source</th></tr></thead>
+          <tbody id="findings-body"></tbody>
+        </table>
+      </div>
+
+      <div class="box">
+        <h2>Checks that pass</h2>
+        <ul id="passed-list"></ul>
+      </div>
+
+      <div class="box">
+        <h2>What the engine checks</h2>
+        <ul id="checks-list"></ul>
+        <p class="note">Code-grounded checks run always. Live checks (Config rules, alarms in ALARM, failed backups) run when AWS credentials are set — otherwise the page shows SAMPLE.</p>
+      </div>
+    </section>
+  </div>
+</div>
+
+<div class="backdrop" id="backdrop"></div>
+<aside class="drawer" id="drawer">
+  <button class="x" id="drawer-x">✕</button>
+  <h2 id="drawer-title"></h2>
+  <div class="kv" id="drawer-kv"></div>
+  <p id="drawer-desc" style="color:var(--muted)"></p>
+  <div id="drawer-fix" style="display:none">
+    <h3 style="font-size:.9rem;margin:1rem 0 .4rem">Suggested fix</h3>
+    <pre id="drawer-fix-text" style="background:var(--panel);border:1px solid var(--line);border-radius:6px;padding:.6rem;white-space:pre-wrap;font-size:.85rem"></pre>
+    <button class="ghost" id="drawer-fix-copy">Copy fix</button>
+  </div>
+  <p class="note">Console links open the AWS console in your browser with your own AWS sign-in. The dashboard never sees your username or password.</p>
+  <div class="actions-row" id="drawer-actions"></div>
+</aside>
+
+<script>
+const $ = s => document.querySelector(s);
+const $$ = s => Array.from(document.querySelectorAll(s));
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const CONSOLE = "https://us-east-1.console.aws.amazon.com";
+let data = { compliance: null, alarms: null, backup: null, findings: null, analytics: null, notifications: null };
+let compStatus = "", compFramework = "", compSearch = "", sevFilter = "";
+
+const CHECKS = [
+  { id: "rds-multi-az", title: "RDS Multi-AZ", standard: "CIS 2.2.1 / Config rds-multi-az-support" },
+  { id: "alb-access-logs", title: "ALB access logging", standard: "FSBP ELB.2" },
+  { id: "secret-rotation", title: "Secrets Manager rotation", standard: "FSBP SecretsManager.4" },
+];
+
+function showView(name) {
+  $$(".view").forEach(v => v.classList.toggle("active", v.id === "view-" + name));
+  $$(".side a").forEach(a => a.classList.toggle("active", a.dataset.view === name));
+  if (location.hash !== "#/" + name) history.replaceState(null, "", "#/" + name);
+}
+$$(".side a").forEach(a => a.addEventListener("click", () => showView(a.dataset.view)));
+
+function openDrawer(title, kv, desc, actions, fix) {
+  $("#drawer-title").textContent = title;
+  $("#drawer-kv").innerHTML = kv.map(([k, v]) => `<b>${esc(k)}</b><span>${v}</span>`).join("");
+  $("#drawer-desc").textContent = desc || "";
+  const fixBox = $("#drawer-fix");
+  if (fix) { $("#drawer-fix-text").textContent = fix; fixBox.style.display = "block"; }
+  else fixBox.style.display = "none";
+  $("#drawer-actions").innerHTML = (actions || []).map(a =>
+    a.href ? `<a href="${a.href}" target="_blank" rel="noopener"><button class="ghost">${esc(a.label)}</button></a>`
+           : `<button class="ghost" data-act="${a.act}">${esc(a.label)}</button>`).join("");
+  $$("#drawer-actions [data-act]").forEach(b => b.addEventListener("click", async () => {
+    const act = b.dataset.act;
+    if (act.startsWith("simulate:") || act.startsWith("reset:")) {
+      const [kind, name] = act.split(":");
+      b.disabled = true;
+      const r = await fetch("/api/simulate", { method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ alarm: name, state: kind === "simulate" ? "ALARM" : "OK" }) }).then(r => r.json());
+      $("#drawer-desc").textContent = r.ok
+        ? (kind === "simulate"
+          ? `Alarm ${name} forced to ALARM — the admin mail is on its way through SNS. It clears on its own at the next evaluation.`
+          : `Alarm ${name} reset to OK.`)
+        : `Failed: ${r.error}`;
+      b.disabled = false;
+      loadAll();
+      return;
+    }
+    closeDrawer();
+    if (act === "goto-compliance") { showView("monitoring"); $("#compliance-box").scrollIntoView(); }
+    if (act === "goto-alarms") { showView("monitoring"); $("#alarms-box").scrollIntoView(); }
+    if (act === "goto-backup") { showView("monitoring"); $("#backup-box").scrollIntoView(); }
+    if (act === "goto-security") { showView("security"); }
+  }));
+  $("#drawer").classList.add("open");
+  $("#backdrop").classList.add("open");
+}
+function closeDrawer() {
+  $("#drawer").classList.remove("open");
+  $("#backdrop").classList.remove("open");
+}
+$("#drawer-x").addEventListener("click", closeDrawer);
+$("#backdrop").addEventListener("click", closeDrawer);
+$("#drawer-fix-copy").addEventListener("click", async e => {
+  await navigator.clipboard.writeText($("#drawer-fix-text").textContent);
+  e.target.textContent = "Copied!";
+  setTimeout(() => { e.target.textContent = "Copy fix"; }, 1500);
+});
+
+function sevBadge(sev) {
+  const cls = { CRITICAL: "bad", HIGH: "bad", MEDIUM: "mid", LOW: "low" }[sev] || "low";
+  return `<span class="badge ${cls}">${esc(sev)}</span>`;
+}
+function statusBadge(st) {
+  return st === "Implemented" ? `<span class="badge done">${esc(st)}</span>`
+                              : `<span class="badge">${esc(st)}</span>`;
+}
+
+function renderCompliance() {
+  const c = data.compliance;
+  if (!c) return;
+  $("#score-num").textContent = c.score + "%";
+  $("#score-note").textContent = `${c.implemented} of ${c.total} controls implemented — ${c.not_met_free_tier} open issue${c.not_met_free_tier === 1 ? "" : "s"}.`;
+  $("#score-ring").style.strokeDashoffset = String(339.3 * (1 - c.score / 100));
+  $("#kpis").innerHTML = [
+    { big: c.score + "%", cap: "Overall score" },
+    { big: `${c.implemented}/${c.total}`, cap: "Controls implemented" },
+    { big: String(c.not_met_free_tier), cap: "Open issues" },
+    { big: String((data.alarms?.alarms || []).filter(a => a.state === "ALARM").length), cap: "Alarms in ALARM" },
+  ].map((k, i) => `<div class="card clickable" data-kpi="${i}"><div class="big">${esc(k.big)}</div><div class="cap">${esc(k.cap)}</div></div>`).join("");
+  $$("#kpis .card").forEach((el, i) => el.addEventListener("click", () => {
+    const actions = [
+      () => {},
+      () => { compStatus = "Implemented"; syncCompChips(); renderControls(); },
+      () => { compStatus = "Not met"; syncCompChips(); renderControls(); $("#compliance-box").scrollIntoView(); },
+      () => $("#alarms-box").scrollIntoView(),
+    ];
+    actions[i]();
+  }));
+  $("#framework-cards").innerHTML = Object.entries(c.frameworks).map(([fw, s]) => {
+    const pct = s.total ? Math.round(100 * s.implemented / s.total * 10) / 10 : 0;
+    return `<div class="card clickable" data-fw="${esc(fw)}"><h3>${esc(fw)}</h3>
+      <div class="pct">${pct}%</div><div class="bar"><i style="width:${pct}%"></i></div>
+      <small>${s.implemented} / ${s.total} controls</small></div>`;
+  }).join("");
+  $$("#framework-cards .card").forEach(el => el.addEventListener("click", () => {
+    compFramework = el.dataset.fw;
+    $("#comp-framework").value = compFramework;
+    renderControls();
+    $("#compliance-box").scrollIntoView();
+  }));
+  $("#controls-count").textContent = `${c.total} controls`;
+  renderControls();
+}
+
+function syncCompChips() {
+  $$("#comp-chips .chip").forEach(ch => ch.classList.toggle("active", ch.dataset.status === compStatus));
+}
+function renderControls() {
+  const c = data.compliance;
+  if (!c) return;
+  const rows = c.controls.filter(ctrl => {
+    if (compStatus && !String(ctrl.Status).startsWith(compStatus)) return false;
+    if (compFramework && !ctrl[compFramework]) return false;
+    if (compSearch && !JSON.stringify(ctrl).toLowerCase().includes(compSearch.toLowerCase())) return false;
+    return true;
+  });
+  $("#controls-body").innerHTML = rows.map(ctrl => {
+    const fws = ["GDPR", "PCI-DSS", "HIPAA"].filter(f => ctrl[f]).join(", ");
+    return `<tr class="clickable" data-id="${esc(ctrl.ID || ctrl.Control || "")}">
+      <td>${esc(ctrl.Control || ctrl.ID || "")}</td><td>${esc(fws)}</td>
+      <td>${statusBadge(ctrl.Status)}</td></tr>`;
+  }).join("") || `<tr><td colspan="3" style="color:var(--muted)">No controls match this filter.</td></tr>`;
+  $$("#controls-body tr.clickable").forEach(tr => tr.addEventListener("click", () => {
+    const ctrl = c.controls.find(x => (x.ID || x.Control) === tr.dataset.id);
+    if (!ctrl) return;
+    const fws = ["GDPR", "PCI-DSS", "HIPAA"].filter(f => ctrl[f]).join(", ");
+    const acts = [{ label: "Open related section", act: "goto-backup" }];
+    openDrawer(ctrl.Control || ctrl.ID,
+      [["Status", statusBadge(ctrl.Status)], ["Frameworks", esc(fws)], ["Control ID", esc(ctrl.ID || "")]],
+      ctrl.Description || "",
+      (ctrl.Control || "").includes("Multi-AZ") ? acts : [{ label: "Open Monitoring", act: "goto-alarms" }]);
+  }));
+}
+$$("#comp-chips .chip").forEach(ch => ch.addEventListener("click", () => {
+  compStatus = ch.dataset.status; syncCompChips(); renderControls();
+}));
+$("#comp-framework").addEventListener("change", e => { compFramework = e.target.value; renderControls(); });
+$("#comp-search").addEventListener("input", e => { compSearch = e.target.value; renderControls(); });
+
+function renderAlarms() {
+  const a = data.alarms;
+  if (!a) return;
+  const inAlarm = a.alarms.filter(x => x.state === "ALARM").length;
+  $("#alarms-count").textContent = `${a.alarms.length} alarms · ${inAlarm} in ALARM`;
+  $("#alarms-list").innerHTML = a.alarms.map(al => `<li class="clickable" data-name="${esc(al.full_name)}">
+    <b class="${al.state === "ALARM" ? "st-alarm" : "st-ok"}">${esc(al.name)} — ${esc(al.state)}</b>
+    <small>${esc(al.reason || "")}</small></li>`).join("");
+  $$("#alarms-list li").forEach(li => li.addEventListener("click", () => {
+    const al = a.alarms.find(x => x.full_name === li.dataset.name);
+    openDrawer(al.full_name,
+      [["State", esc(al.state)], ["Reason", esc(al.reason || "—")]],
+      "A CloudWatch alarm. While in ALARM it mails the admin through the SNS alerts topic.",
+      [{ label: "Open in CloudWatch", href: al.console },
+       { label: "Simulate problem (set ALARM)", act: "simulate:" + al.name },
+       { label: "Reset to OK", act: "reset:" + al.name }]);
+  }));
+}
+
+function renderNotifications() {
+  const n = data.notifications;
+  if (!n) return;
+  const el = $("#notify-list");
+  if (!n.subscriptions.length) {
+    el.innerHTML = `<li style="color:var(--muted)">No email subscription yet — set alert_email in terraform.tfvars, apply, then confirm the mail AWS sends.</li>`;
+    return;
+  }
+  el.innerHTML = n.subscriptions.map(s =>
+    `<li><b>${esc(s.endpoint)}</b> — ${esc(s.protocol)} · ${s.status === "Confirmed" ? '<span class="badge done">Confirmed</span>' : '<span class="badge">Pending confirmation</span>'}
+    <small>${s.status === "Confirmed" ? "Notifications will arrive here." : "Click the confirmation link in the mail AWS sent, or no mail arrives."}</small></li>`).join("");
+}
+
+function renderBackup() {
+  const b = data.backup;
+  if (!b) return;
+  $("#backup-plan").innerHTML = `<b>Plan:</b> ${esc(b.plan)} · retention ${esc(b.retention_days)} days · RPO 24h · RTO 4h`;
+  $("#backup-jobs").innerHTML = (b.jobs || []).map(j => `<li class="clickable" data-job="${esc(j.state)}">
+    <b>${esc(j.resource || "RDS")}</b> — ${esc(j.state)}
+    <small>${esc(j.created || "")}</small></li>`).join("") ||
+    `<li style="color:var(--muted)">No backup jobs yet.</li>`;
+  $$("#backup-jobs li.clickable").forEach(li => li.addEventListener("click", () => {
+    openDrawer("Backup job",
+      [["State", esc(li.dataset.job)]],
+      "An AWS Backup job for RDS. A failed job becomes a HIGH finding in the Security module.",
+      [{ label: "Open Backup & DR", act: "goto-backup" }]);
+  }));
+}
+
+function renderAnalytics() {
+  const an = data.analytics;
+  if (!an) return;
+  const chart = (el, obj, color, onClick) => {
+    const total = Object.values(obj).reduce((a, b) => a + b, 0) || 1;
+    $(el).innerHTML = Object.entries(obj).map(([k, v]) =>
+      `<div class="chart-row" data-k="${esc(k)}"><span class="chart-lbl">${esc(k)}</span>
+       <span class="chart-track"><i style="width:${Math.round(100 * v / total)}%;background:${color}"></i></span>
+       <span class="chart-val">${v}</span></div>`).join("");
+    $$(el + " .chart-row").forEach(row => row.addEventListener("click", () => onClick(row.dataset.k)));
+  };
+  chart("#chart-status", an.controls_by_status, "#22c55e", k => {
+    compStatus = k.startsWith("Not met") ? "Not met" : k; syncCompChips(); renderControls();
+    $("#compliance-box").scrollIntoView();
+  });
+  chart("#chart-severity", an.findings_by_severity, "#f59e0b", k => {
+    sevFilter = k; syncSevChips(); renderFindings(); showView("security");
+  });
+  chart("#chart-alarms", an.alarms_by_state, "#22d3ee", () => $("#alarms-box").scrollIntoView());
+}
+
+function syncSevChips() {
+  $$("#sev-chips .chip").forEach(ch => ch.classList.toggle("active", ch.dataset.sev === sevFilter));
+}
+function findingConsole(f) {
+  if (f.source.startsWith("CloudWatch")) return `${CONSOLE}/cloudwatch/home?region=us-east-1#alarmsV2:alarm/${encodeURIComponent(f.resource)}`;
+  if (f.source.startsWith("AWS Config")) return `${CONSOLE}/config/home?region=us-east-1#/rules`;
+  if (f.source.startsWith("AWS Backup")) return `${CONSOLE}/backup/home?region=us-east-1#/jobs`;
+  return "";
+}
+function renderFindings() {
+  const f = data.findings;
+  if (!f) return;
+  $("#findings-count").textContent = `${f.total} open findings`;
+  const bySev = f.by_severity;
+  $("#sev-cards").innerHTML = ["CRITICAL", "HIGH", "MEDIUM", "LOW"].map(sev =>
+    `<div class="card clickable" data-sev="${sev}"><div class="big">${bySev[sev] || 0}</div>
+     <div class="cap">${sev}</div></div>`).join("");
+  $$("#sev-cards .card").forEach(el => el.addEventListener("click", () => {
+    sevFilter = el.dataset.sev; syncSevChips(); renderFindings();
+  }));
+  const rows = f.findings.filter(x => !sevFilter || x.severity === sevFilter);
+  $("#findings-body").innerHTML = rows.map(x => `<tr class="clickable" data-id="${esc(x.id)}">
+    <td>${sevBadge(x.severity)}</td><td>${esc(x.title)}</td>
+    <td>${esc(x.resource)}</td><td>${esc(x.source)}</td></tr>`).join("") ||
+    `<tr><td colspan="4" style="color:var(--muted)">No findings at this severity.</td></tr>`;
+  $$("#findings-body tr.clickable").forEach(tr => tr.addEventListener("click", () => {
+    const x = f.findings.find(y => y.id === tr.dataset.id);
+    const consoleUrl = findingConsole(x);
+    openDrawer(x.title,
+      [["Severity", sevBadge(x.severity)], ["Status", esc(x.status)], ["Resource", esc(x.resource)],
+       ["Source", esc(x.source)], ["Related control", esc(x.control || "—")]],
+      x.description,
+      consoleUrl ? [{ label: "Open in AWS console", href: consoleUrl }] : [{ label: "Open related control", act: "goto-compliance" }],
+      x.fix || x.remediation || "");
+  }));
+  $("#checks-list").innerHTML = CHECKS.map(ch => {
+    const hit = f.findings.find(x => x.id === ch.id);
+    return `<li><b>${esc(ch.title)}</b> — ${esc(ch.standard)}
+      <small>${hit ? `Open finding: ${esc(hit.severity)} — ${esc(hit.title)}` : "No open finding right now."}</small></li>`;
+  }).join("") + `<li><b>Live checks</b> — Config rules, alarms in ALARM, failed backups
+    <small>Run when AWS credentials are set; otherwise the page shows SAMPLE.</small></li>`;
+  $("#passed-list").innerHTML = (f.passed || []).map(p =>
+    `<li><span class="badge done">PASS</span> <b>${esc(p.title)}</b><small>${esc(p.source)}</small></li>`).join("");
+}
+$$("#sev-chips .chip").forEach(ch => ch.addEventListener("click", () => {
+  sevFilter = ch.dataset.sev; syncSevChips(); renderFindings();
+}));
+
+async function postNotify(message) {
+  const res = await fetch("/api/notify", {
+    method: "POST", headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(message ? { message } : {}),
+  });
+  return res.json();
+}
+$("#btn-notify").addEventListener("click", async e => {
+  e.target.disabled = true;
+  const r = await postNotify(null);
+  $("#notify-result").textContent = r.ok ? `Sent (message ${r.message_id}).` : `Failed: ${r.error}`;
+  e.target.disabled = false;
+});
+$("#btn-notify-findings").addEventListener("click", async e => {
+  const f = data.findings;
+  if (!f) return;
+  const urgent = f.findings.filter(x => x.severity === "HIGH" || x.severity === "CRITICAL");
+  if (!urgent.length) { $("#findings-notify-result").textContent = "No HIGH / CRITICAL findings to send."; return; }
+  e.target.disabled = true;
+  const msg = "Cloud Guardian security findings (" + urgent.length + " HIGH/CRITICAL):\n" +
+    urgent.map(x => `- [${x.severity}] ${x.title} (${x.resource})`).join("\n");
+  const r = await postNotify(msg);
+  $("#findings-notify-result").textContent = r.ok ? `Sent to admin (message ${r.message_id}).` : `Failed: ${r.error}`;
+  e.target.disabled = false;
+});
+$("#btn-report").addEventListener("click", () => { location.href = "/report"; });
+
+async function loadAll() {
+  const btn = $("#btn-scan");
+  btn.disabled = true;
+  btn.textContent = "Scanning…";
+  const [comp, alarms, backup, findings, analytics, notifications] = await Promise.all([
+    fetch("/api/compliance").then(r => r.json()),
+    fetch("/api/alarms").then(r => r.json()),
+    fetch("/api/backup").then(r => r.json()),
+    fetch("/api/findings").then(r => r.json()),
+    fetch("/api/analytics").then(r => r.json()),
+    fetch("/api/notifications").then(r => r.json()),
+  ]);
+  data = { compliance: comp, alarms, backup, findings, analytics, notifications };
+  const live = !alarms.sample && !findings.sample;
+  const pill = $("#pill");
+  pill.textContent = live ? "LIVE" : "SAMPLE";
+  pill.className = "pill " + (live ? "ok" : "warn");
+  pill.title = live ? "Live data from AWS" : "Sample data — set AWS credentials for live data";
+  $("#updated").textContent = "Updated " + new Date().toLocaleTimeString();
+  renderCompliance(); renderAlarms(); renderBackup(); renderAnalytics(); renderFindings(); renderNotifications();
+  btn.disabled = false;
+  btn.textContent = "Run Scan";
+}
+$("#btn-scan").addEventListener("click", loadAll);
+
+let autoTimer = null;
+function setAutoScan(on) {
+  if (autoTimer) { clearInterval(autoTimer); autoTimer = null; }
+  if (on) autoTimer = setInterval(loadAll, 5 * 60 * 1000);
+}
+$("#auto-scan").addEventListener("change", e => setAutoScan(e.target.checked));
+setAutoScan(true);
+
+showView((location.hash || "#/monitoring").replace("#/", "") === "security" ? "security" : "monitoring");
+loadAll();
+</script>
+</body>
+</html>
