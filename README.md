@@ -1,82 +1,132 @@
-# cloud-guardian-depi-2026
+```markdown
+# Cloud Guardian — AWS Compliance, AI Triage & Risk-Aware SOAR Platform
 
-Terraform configuration for the **network foundation** and **compute (ECS Fargate + Application Load Balancer)** workloads of the Cloud Guardian project.
+An end-to-end cloud compliance monitoring, intelligent triage, and risk-aware incident response platform built on **Amazon Web Services (AWS)**. The repository combines Terraform Infrastructure as Code, a local FastAPI operational dashboard, an **AI Triage & Risk-Aware SOAR** layer, GitHub Actions workflows, and real-time alerting via **Amazon SNS**.
 
-This is the combined configuration of two workstreams:
+---
 
-- **Network foundation** — VPC, subnets, Internet Gateway, route tables, security groups
-- **Compute** — ECS Fargate service, Application Load Balancer, task definition, IAM roles, CloudWatch logs
+## Key Capabilities
 
-## Repository structure
+* **Compliance & Posture Monitoring:** Tracks **18 security and compliance controls** with a **94.4% compliance score (17/18 implemented)**, with the single non-compliant item (`RDS Multi-AZ not enabled` on `aws_db_instance.main`) intentionally scoped to AWS Free Tier limits and backed by daily AWS Backup and DR runbooks.
+* **AI-Driven Intelligent Triage & Risk-Aware SOAR:** Evaluates incoming findings and operational alerts using contextual risk scoring and prioritization rather than static keyword matching—highlighting high-impact resource risks while guiding remediation and response actions.
+* **Live Operational Dashboard:** Local **Python / FastAPI** web interface (`localhost:8090`) displaying compliance posture, security findings, CloudWatch alarms, backup status, and a printable/exportable compliance report (`/report`).
+* **Real-Time Alerting via Amazon SNS:** Publishes structured alerts through Amazon SNS (`cloud-guardian-soar-alerts` in `us-east-1`) including finding details, severity, affected AWS resource, control context, and remediation guidance.
+* **Automated CI/CD & Security Checks:** Includes GitHub Actions workflows (`.github/workflows/ci-cd.yml` and `.github/workflows/dast.yml`) alongside unit tests and documentation.
 
-| Path / File | Description |
-|---|---|
-| `network.tf` | VPC, subnets, Internet Gateway, route tables, associations, security groups |
-| `network-variables.tf` | Network input variables |
-| `network-outputs.tf` | VPC, subnet, route table, security group IDs |
-| `compute.tf` | ECS cluster/service, task definition, ALB, target group, listeners, IAM, CloudWatch log group, VPC endpoints |
-| `compute-variables.tf` | Compute input variables |
-| `compute-outputs.tf` | Compute outputs |
-| `backend.tf` | S3 backend + provider requirements |
-| `security.tf` | One KMS key, Cognito user pool + client + groups, WAF ACLs, Secrets Manager DB secret, Lambda + ECS task roles |
-| `storage.tf` | App + logs S3 buckets, Free Tier RDS PostgreSQL, DB subnet group, RDS security group |
-| `api.tf` | HTTP API + Cognito JWT authorizer, Lambda (X-Ray Active) |
-| `ecr.tf` | ECR repository (scan on push, immutable tags) |
-| `monitoring.tf` | CloudTrail, CloudWatch dashboard, 3 alarms, VPC Flow Logs |
-| `compliance.tf` | 8 managed AWS Config rules, AWS Backup vault + daily RDS plan |
-| `backend/handler.py` | Lambda: public `/health`, JWT RBAC (`/secure`, `/analytics`, `/admin`), items in S3 |
-| `backend/test_handler.py` | Lambda tests (unittest, no boto3) |
-| `src/app/main.py` | FastAPI app: `/actuator/health`, `/health`, `/db-check` (Secrets Manager + `SELECT 1`) |
-| `src/app/Dockerfile` | Multi-stage image, non-root user, port 8080 |
-| `src/app/requirements.txt` | fastapi, uvicorn, boto3, psycopg2-binary |
-| `src/app/requirements-dev.txt` | Pinned test dependency on top of runtime requirements |
-| `src/app/tests/test_main.py` | App tests (unittest) |
-| `.github/workflows/ci-cd.yml` | Security scans + ECR bootstrap, Docker build/scan/push, Terraform plan/apply |
-| `.github/workflows/dast.yml` | OWASP ZAP baseline scan, manual run only |
-| `docs/run-order.md` | Commands in order |
-| `docs/compliance-matrix.md` / `.csv` | Control mapping to GDPR, PCI-DSS, HIPAA |
+---
 
-## How the parts connect
+## Architecture Overview
 
-- **One KMS key** (`security.tf`) encrypts the S3 buckets, RDS, the Secrets
-  Manager secret, CloudTrail and the CloudWatch log groups.
-- **WAF** protects the ALB with managed rules. The direct HTTP API endpoint
-  is not protected by the ALB's WAF.
-- **Cognito** authorizes the API: the JWT authorizer checks the token, and
-  `backend/handler.py` checks the `cognito:groups` claim (viewer / analyst /
-  admin) for each route.
-- The ECS task definition injects the DB secret as `DB_CREDENTIALS`, and the
-  app's `/db-check` reads it and runs `SELECT 1` on RDS. The Lambda API stores
-  item objects in the encrypted app S3 bucket.
-- **RDS** sits in the private subnets, port 5432 open only from the ECS tasks
-  and Lambda security groups.
-- **CloudTrail and Config** watch everything and write to the logs bucket;
-  **Backup** protects RDS daily (RPO 24h / RTO 4h).
-- **X-Ray** is `Active` on Lambda; the HTTP API stage has no X-Ray setting
-  in the Terraform AWS provider (verified in the provider schema), so API
-  tracing comes from Lambda segments plus the API access logs. There is no
-  X-Ray daemon on ECS (see `docs/run-order.md`).
+```text
+[AWS Infrastructure & Security Posture]
+   ├── Terraform IaC (network, compute, storage, security, api, ecr, monitoring, compliance)
+   ├── IAM Least Privilege (iam-security/) & Lambda Handlers (backend/)
+   └── CloudWatch Alarms / AWS Config / AWS Backup
+          │
+          ▼
+[AI Triage & Risk-Aware SOAR Layer]
+   └── Alert & Finding Ingestion ──▶ Contextual Risk Scoring ──▶ Triage & Response Guidance
+          │                                                              │
+          ▼                                                              ▼
+[Compliance Dashboard (FastAPI :8090)]                        [Amazon SNS (us-east-1)]
+   └── Monitoring / Security / Report (/report)                  └── Real-Time Email Notifications
+
+```
+
+---
+
+## Repository Structure
+
+```text
+├── .github/workflows/   # CI/CD (ci-cd.yml) and DAST (dast.yml) workflows
+├── backend/             # Lambda handlers and test handlers (e.g., handler.py, test_handler.py)
+├── dashboard/           # Local FastAPI operational & compliance dashboard
+├── demo/                # Demo scenarios, scripts, and walkthrough assets
+├── docs/                # Architecture notes, run-order, compliance matrix, and runbooks
+├── iam-security/        # IAM policies, roles, and security configurations
+├── scripts/             # Helper and automation scripts
+├── src/app/             # FastAPI application (main.py, Dockerfile, requirements, tests)
+├── api.tf               # HTTP API + Cognito JWT / API configuration
+├── backend.tf           # Terraform remote state / provider setup
+├── compliance.tf        # Managed AWS Config rules & compliance resources
+├── compute*.tf          # Compute resources, variables, and outputs
+├── ecr.tf               # Amazon ECR repository & image scanning configuration
+├── monitoring.tf        # CloudTrail, CloudWatch alarms, and monitoring resources
+├── network*.tf          # VPC/networking resources, variables, and outputs
+├── security.tf          # KMS, IAM/security resources
+├── storage.tf           # S3 buckets and storage resources
+└── README.md
+
+```
+
+---
 
 ## Prerequisites
 
-- Terraform **>= 1.10** (v1.17.2 recommended)
-- AWS credentials / AWS CLI profile (`depi-team-n`) with permission to manage the resources
-- An S3 bucket (`cloud-guardian-depi-2026ii`) in `eu-north-1` for the
-  Terraform state backend; deployed AWS resources remain in `us-east-1`.
-  Terraform uses S3 lock files.
+* **AWS Account & IAM Credentials:** Configured AWS CLI credentials targeting `us-east-1` with read access to monitored services and `sns:Publish` permission on the target SNS topic.
+* **Terraform (optional for IaC inspection/deployment):** For managing AWS infrastructure definitions in the repository.
+* **Python 3.10+:** With dependencies installed (`fastapi`, `uvicorn`, `boto3`, and test packages).
 
-## Get started
+---
 
-```bash
-# 1. Initialise Terraform and connect to the S3 state backend
-terraform init
+## Quick Start & Live Execution
 
-# 2. Validate the configuration
-terraform validate
+### 1. Install Dependencies
+
+```powershell
+pip install -r src/app/requirements.txt
+
 ```
 
-For deployment, follow `docs/run-order.md` for the required ECR bootstrap,
-image push, and Terraform apply order. Local deployments need
-`container_image` and `acm_certificate_arn` set in `terraform.tfvars`.
-Production applies run on pushes to `main` after environment approval; only
-the team leader should trigger a manual apply.
+### 2. Run Dashboard (`LIVE` Mode)
+
+Set the AWS region and SNS topic ARN, then start the FastAPI server on port `8090`:
+
+```powershell
+$env:AWS_DEFAULT_REGION="us-east-1"
+$env:SNS_TOPIC_ARN="arn:aws:sns:us-east-1:697741969596:cloud-guardian-soar-alerts"
+python -m uvicorn app:app --port 8090
+
+```
+
+Available views:
+
+* **Monitoring & Compliance:** `http://localhost:8090/#/monitoring`
+* **Security Findings:** `http://localhost:8090/#/security`
+* **Compliance Report:** `http://localhost:8090/report`
+
+> **Sample Mode:** To test the UI offline with sample data, set `$env:DASHBOARD_SAMPLE="1"`.
+
+---
+
+## Verifying Real-Time SNS Alerts
+
+Publish a detailed alert to the `cloud-guardian-soar-alerts` topic in `us-east-1`:
+
+```powershell
+aws sns publish `
+  --region us-east-1 `
+  --topic-arn "arn:aws:sns:us-east-1:697741969596:cloud-guardian-soar-alerts" `
+  --subject "Cloud Guardian Alert [MEDIUM]: RDS Multi-AZ not enabled" `
+  --message "Finding: RDS Multi-AZ not enabled`nSeverity: MEDIUM`nResource: aws_db_instance.main (RDS PostgreSQL 16.13)`nControl: RDS Multi-AZ (Non-Compliant - Free Tier Single-AZ)`nAction: Review storage.tf or rely on daily AWS Backup DR runbook."
+
+```
+
+---
+
+## Design Decisions & Security Controls
+
+* **Free Tier Cost Optimization (`RDS Multi-AZ`):** Single-AZ configuration is kept to align with AWS Free Tier limits while relying on scheduled backups and documented DR recovery steps.
+* **Least Privilege & Clean Hygiene:** IAM permissions follow least-privilege boundaries without root access keys, and temporary test states are cleaned up after verification.
+
+---
+
+## Roadmap & Future Enhancements
+
+* Expand automated SOAR playbooks for multi-step incident response.
+* Enable Multi-AZ for production database tiers outside Free Tier constraints.
+* Expand automated test coverage across the AI Triage logic, APIs, and dashboard workflows.
+
+```
+
+```
