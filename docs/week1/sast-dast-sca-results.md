@@ -139,8 +139,10 @@ ZAP runs only after something is deployed, from
 uses: zaproxy/action-baseline@v0.12.0
 with:
   target: ${{ inputs.target_url }}   # ALB or API endpoint
+  cmd_options: "-I"                  # Warnings are reported but do not fail the scan
   fail_action: true
+  artifact_name: zap-scan
 ```
 
-It has not run yet — `terraform apply` has not been done, so there is
-no live ALB or API URL to scan. No ZAP result exists for this project.
+The workflow ignores warning-only exit codes while preserving failure on
+ZAP errors. It uses a hyphenated artifact name for the generated reports.

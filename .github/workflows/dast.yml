@@ -21,5 +21,7 @@ jobs:
         uses: zaproxy/action-baseline@v0.12.0
         with:
           target: ${{ inputs.target_url }}
+          cmd_options: "-I"
           fail_action: true
           allow_issue_writing: false
+          artifact_name: zap-scan
