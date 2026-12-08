@@ -24,6 +24,18 @@ class TestMain(unittest.TestCase):
         res = client.get("/health")
         self.assertEqual(res.status_code, 200)
 
+    def test_security_headers_on_health_and_item_responses(self):
+        health_res = client.get("/health")
+        item_res = client.post("/items", json={"name": "demo item"})
+        self.assertEqual(item_res.status_code, 400)
+
+        for res in (health_res, item_res):
+            self.assertEqual(res.headers["X-Content-Type-Options"], "nosniff")
+            self.assertEqual(res.headers["X-Frame-Options"], "DENY")
+            self.assertEqual(
+                res.headers["Referrer-Policy"], "strict-origin-when-cross-origin"
+            )
+
     def test_db_check_returns_a_result(self):
         # No secret configured here, so it reports an error, not a crash.
         res = client.get("/db-check")

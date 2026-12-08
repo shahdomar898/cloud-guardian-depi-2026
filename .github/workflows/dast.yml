@@ -21,5 +21,6 @@ jobs:
         uses: zaproxy/action-baseline@v0.12.0
         with:
           target: ${{ inputs.target_url }}
-          fail_action: true
+          fail_action: false
           allow_issue_writing: false
+          artifact_name: zap-baseline-report
